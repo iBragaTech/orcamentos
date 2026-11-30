@@ -118,6 +118,11 @@ export function createLinkResolver(db, validate) {
     )
       operations.push("medicos.tempo-procedimento");
     if (
+      ["Médico", "Gerais"].includes(user.perfil) &&
+      !operations.includes("pacientes-espera.criar")
+    )
+      operations.push("pacientes-espera.criar");
+    if (
       ["Médico", "Comercial", "Custos", "Administrador"].includes(user.perfil) &&
       operations.includes("pessoas-fisicas.consultar") &&
       !operations.includes("orcamentos.enviar")

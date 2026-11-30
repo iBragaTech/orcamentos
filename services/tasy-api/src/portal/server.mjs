@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createTasyLinkValidator, createTasyUserOptions } from "./tasy-users.mjs";
 import { openDatabase, migrate } from "./database.mjs";
 import { createPortalApp } from "./app.mjs";
@@ -13,6 +14,7 @@ import { readEncryptedSecret } from "../secrets.mjs";
 import { createBudgetReader } from "../orcamento-retorno.mjs";
 import { createHospitalMailer } from "../mail-transport.mjs";
 import { createDirectoryAuthenticator } from "./directory-auth.mjs";
+import { pacienteEsperaOperation } from "../paciente-espera.mjs";
 let db, oracle, app;
 try {
   const origin = process.env.PORTAL_ORIGIN || "http://localhost:5173";
@@ -67,6 +69,7 @@ try {
         ...pessoaFisicaOperations({
           directDmlEnabled: process.env.TASY_PESSOA_FISICA_DML_ENABLED === "true",
         }),
+        "pacientes-espera.criar": pacienteEsperaOperation,
       },
       writesEnabled: process.env.TASY_WRITES_ENABLED === "true",
       callTimeout: 10000,
@@ -106,6 +109,15 @@ try {
     newBudgetRecipient: process.env.PORTAL_NEW_BUDGET_EMAIL_TO,
     validateTasyLink: createTasyLinkValidator(oracle),
     getTasyUserOptions: createTasyUserOptions(oracle),
+    insertSurgicalWaitlist: tasyExecute
+      ? async (input, principal) =>
+          tasyExecute({
+            name: "pacientes-espera.criar",
+            body: input,
+            principal,
+            requestId: randomUUID(),
+          })
+      : undefined,
   });
   app.addHook("onClose", async () => {
     if (oracle) await oracle.close(10);

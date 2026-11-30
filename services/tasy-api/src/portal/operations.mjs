@@ -160,6 +160,7 @@ export function createPortalOperations(
     tasyManaged = false,
     directoryEnabled = false,
     getTasyUserOptions,
+    insertSurgicalWaitlist,
   } = {},
 ) {
   const handlers = {
@@ -184,6 +185,21 @@ export function createPortalOperations(
       const value = parse(surgicalAppointmentInput, input);
       if (value.desiredDate < new Date().toISOString().slice(0, 10))
         throw new ApiError(400, "INVALID_DATE", "A data desejada não pode estar no passado.");
+      const cdConvenio = value.dados?.cdConvenio;
+      const nrSeqProcInterno = value.dados?.procedimentoPrincipal?.[0]?.codigo;
+      const dtPrevistaInternacao = value.dados?.dataCirurgia;
+      if (!/^\d{1,15}$/.test(String(cdConvenio ?? "")))
+        throw new ApiError(400, "INVALID_CONVENIO", "Selecione um convênio válido do Tasy.");
+      if (!/^\d{1,15}$/.test(String(nrSeqProcInterno ?? "")))
+        throw new ApiError(400, "INVALID_PROCEDURE", "Selecione um procedimento interno do Tasy.");
+      if (typeof dtPrevistaInternacao !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dtPrevistaInternacao))
+        throw new ApiError(400, "INVALID_DATE", "Informe a data e hora prevista da cirurgia.");
+      if (!insertSurgicalWaitlist)
+        throw new ApiError(503, "TASY_DISABLED", "A gravação da fila de espera no Tasy não está habilitada.");
+      await insertSurgicalWaitlist(
+        { nrCpf: value.patientCpf, cdConvenio: String(cdConvenio), nrSeqProcInterno: String(nrSeqProcInterno), dtPrevistaInternacao },
+        user,
+      );
       const result = await db.query(
         `INSERT INTO portal.surgical_appointments
         (patient_name,patient_cpf,doctor_user_id,doctor_name,desired_date,dados)

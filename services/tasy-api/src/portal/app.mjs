@@ -24,6 +24,7 @@ export async function createPortalApp({
   newBudgetRecipient,
   authenticateDirectory,
   getTasyUserOptions,
+  insertSurgicalWaitlist,
 }) {
   await importLegacyLinks(db, principals);
   const resolvePrincipal = createLinkResolver(db, validateTasyLink);
@@ -88,6 +89,10 @@ export async function createPortalApp({
     validateTasyLink,
     directoryEnabled: Boolean(authenticateDirectory),
     getTasyUserOptions,
+    insertSurgicalWaitlist: insertSurgicalWaitlist
+      ? async (input, user) =>
+          insertSurgicalWaitlist(input, await resolvePrincipal(user))
+      : undefined,
     tasyManaged: !!returnSync,
     syncPatientEmail: tasyExecute
       ? async (input, user, tx) =>
