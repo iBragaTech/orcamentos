@@ -8,6 +8,13 @@ import { NewSurgicalAppointmentDialog } from "@/components/portal/new-surgical-a
 import { PageHeader } from "@/components/portal/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -133,6 +140,63 @@ function CancelSurgicalAppointmentButton({ appointmentId }: { appointmentId: str
   );
 }
 
+function ViewSurgicalAppointmentButton({
+  appointment,
+}: {
+  appointment: import("@/data/surgical-appointments").SurgicalAppointment;
+}) {
+  const data = appointment.dados;
+  const display = (value?: string | number | null) =>
+    value == null || String(value).trim() === "" ? "—" : String(value);
+  const procedures = (items: { nome: string; quantidade: number }[] | undefined) =>
+    items?.length
+      ? items.map((item) => `${item.nome} × ${item.quantidade}`).join("\n")
+      : "—";
+  const fields: [string, string][] = [
+    ["Número no portal", display(data?.numeroSolicitacaoPortal)],
+    ["Sequência da fila Tasy", display(data?.nrSequenciaFilaTasy)],
+    ["Paciente", appointment.patientName],
+    ["CPF", cpfBr(appointment.patientCpf)],
+    ["Médico solicitante", appointment.doctorName],
+    ["Data prevista", `${dateBr(appointment.desiredDate)} ${data?.dataCirurgia?.slice(11, 16) ?? ""}`.trim()],
+    ["Convênio", display(data?.convenio)],
+    ["Procedimento principal", procedures(data?.procedimentoPrincipal)],
+    ["Procedimentos adicionais", procedures(data?.procedimentosAdicionais)],
+    ["Observações", display(data?.observacoes)],
+    ["Diagnóstico", display(data?.diagnostico)],
+    ["Alergias", display(data?.alergias)],
+    ["CID", display(data?.cid)],
+    ["Lateralidade", display(data?.lateralidade)],
+    ["Regime de internação", display(data?.regimeInternacao)],
+    ["Duração prevista", data?.duracaoPrevistaMin ? `${data.duracaoPrevistaMin} min` : "—"],
+    ["Porte", display(data?.porte)],
+    ["Anestesia", display(data?.anestesia)],
+    ["Equipamentos", display(data?.equipamentos?.join(", "))],
+    ["OPME", display(data?.opme?.map((item) => `${item.material} × ${item.quantidade ?? 1}`).join("\n"))],
+    ["Fios cirúrgicos", display(data?.fiosCirurgicos?.map((item) => `${item.material} × ${item.quantidade ?? 1}`).join("\n"))],
+  ];
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm">Visualizar</Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Solicitação {display(data?.numeroSolicitacaoPortal)}</DialogTitle>
+        </DialogHeader>
+        <dl className="grid gap-4 sm:grid-cols-2">
+          {fields.map(([label, value]) => (
+            <div key={label} className="min-w-0 rounded-md border p-3">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-1 whitespace-pre-wrap break-words text-sm">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function SurgicalAppointmentsPage() {
   const { user } = useSession();
   const { data: appointments = [], isLoading, error } = useSurgicalAppointments();
@@ -241,11 +305,12 @@ function SurgicalAppointmentsPage() {
                     <dd className="mt-1 font-medium">{appointment.doctorName}</dd>
                   </div>
                 </dl>
-                {appointment.doctorUserId === user?.id && appointment.status !== "cancelado" && (
-                  <div className="mt-4 border-t border-border pt-3">
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
+                  <ViewSurgicalAppointmentButton appointment={appointment} />
+                  {appointment.doctorUserId === user?.id && appointment.status !== "cancelado" && (
                     <CancelSurgicalAppointmentButton appointmentId={appointment.id} />
-                  </div>
-                )}
+                  )}
+                </div>
               </article>
             ))}
           </div>
@@ -258,6 +323,7 @@ function SurgicalAppointmentsPage() {
                   <TableHead>CPF</TableHead>
                   <TableHead>Médico solicitante</TableHead>
                   <TableHead>Data desejada</TableHead>
+                  <TableHead>Nº portal / fila Tasy</TableHead>
                   <TableHead>Solicitado em</TableHead>
                   <TableHead>Situação</TableHead>
                   <TableHead className="text-right">Ação</TableHead>
@@ -270,12 +336,19 @@ function SurgicalAppointmentsPage() {
                     <TableCell className="text-muted-foreground">{cpfBr(appointment.patientCpf)}</TableCell>
                     <TableCell className="text-muted-foreground">{appointment.doctorName}</TableCell>
                     <TableCell className="font-medium">{dateBr(appointment.desiredDate)}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {appointment.dados?.numeroSolicitacaoPortal ?? "—"}
+                      <span className="block text-xs">Fila Tasy: {appointment.dados?.nrSequenciaFilaTasy ?? "pendente"}</span>
+                    </TableCell>
                     <TableCell className="text-muted-foreground">{createdDate(appointment.createdAt)}</TableCell>
                     <TableCell><Status status={appointment.status} /></TableCell>
                     <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <ViewSurgicalAppointmentButton appointment={appointment} />
                       {appointment.doctorUserId === user?.id && appointment.status !== "cancelado" && (
                         <CancelSurgicalAppointmentButton appointmentId={appointment.id} />
                       )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

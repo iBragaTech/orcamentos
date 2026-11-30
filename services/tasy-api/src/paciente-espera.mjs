@@ -12,6 +12,22 @@ const localDateTime = z
     return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 16) === `${date}T${time}`;
   }, "Data prevista de internação inválida.");
 
+const dateInThreeMonths = (value) => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type)?.value;
+  const [year, month, day] = [Number(part("year")), Number(part("month")), Number(part("day"))];
+  const today = new Date(Date.UTC(year, month - 1, day));
+  const target = new Date(Date.UTC(year, month + 2, 1));
+  const maxDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  const maxDate = `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(day, maxDay)).padStart(2, "0")}`;
+  return value.slice(0, 10) >= today.toISOString().slice(0, 10) && value.slice(0, 10) <= maxDate;
+};
+
 export const pacienteEsperaOperation = {
   kind: "write",
   schema: z
@@ -20,6 +36,7 @@ export const pacienteEsperaOperation = {
       cdConvenio: code,
       nrSeqProcInterno: code,
       dtPrevistaInternacao: localDateTime,
+      numeroSolicitacaoPortal: z.string().regex(/^CIR-\d{4}-\d{6,}$/).max(30),
     })
     .strict(),
   authorize: ({ principal }) =>
@@ -27,7 +44,11 @@ export const pacienteEsperaOperation = {
     principal.operations.includes("pacientes-espera.criar") &&
     Boolean(principal.tasyUsername && principal.tasyProfile && principal.tasyEstablishment),
   execute: async ({ connection, input, principal }) => {
+    if (!dateInThreeMonths(input.dtPrevistaInternacao))
+      throw new ApiError(400, "DATE_TOO_FAR", "O agendamento deve ocorrer em até 3 meses.");
     await preparePersonWrite(connection, principal);
+
+    const dsObservacao = `Solicitação cirúrgica gerada pelo portal ${input.numeroSolicitacaoPortal}`;
 
     const patient = await connection.execute(
       `SELECT cd_pessoa_fisica AS "cdPessoaFisica"
@@ -51,8 +72,11 @@ export const pacienteEsperaOperation = {
       throw new ApiError(409, "INVALID_CONVENIO", "O convênio não está ativo no Tasy.");
 
     const doctor = await connection.execute(
-      `SELECT cd_pessoa_fisica AS "cdMedico" FROM TASY.medico
-        WHERE LOWER(nm_usuario)=LOWER(:nmUsuario) AND ie_situacao='A'`,
+      `SELECT m.cd_pessoa_fisica AS "cdMedico"
+         FROM TASY.usuario u
+         JOIN TASY.medico m ON m.cd_pessoa_fisica=u.cd_pessoa_fisica
+        WHERE LOWER(u.nm_usuario)=LOWER(:nmUsuario)
+          AND u.ie_situacao='A' AND m.ie_situacao='A'`,
       { nmUsuario: principal.tasyUsername },
       { maxRows: 2 },
     );
@@ -88,11 +112,11 @@ export const pacienteEsperaOperation = {
       `INSERT INTO TASY.PACIENTE_ESPERA
         (nr_sequencia,cd_pessoa_fisica,nr_prioridade,dt_inclusao,dt_atualizacao,
          nm_usuario,cd_convenio,cd_medico,ie_situacao,cd_procedimento,
-         ie_origem_proced,dt_prevista_internacao)
+         ie_origem_proced,dt_prevista_internacao,ds_observacao)
        VALUES
         (TASY.PACIENTE_ESPERA_SEQ.NEXTVAL,:cdPessoaFisica,1,SYSDATE,SYSDATE,
          :nmUsuario,:cdConvenio,:cdMedico,'A',:cdProcedimento,
-         :ieOrigemProced,TO_DATE(:dtPrevistaInternacao,'YYYY-MM-DD"T"HH24:MI'))`,
+         :ieOrigemProced,TO_DATE(:dtPrevistaInternacao,'YYYY-MM-DD"T"HH24:MI'),:dsObservacao)`,
       {
         cdPessoaFisica: String(patient.rows[0].cdPessoaFisica),
         nmUsuario: principal.tasyUsername,
@@ -101,6 +125,7 @@ export const pacienteEsperaOperation = {
         cdProcedimento: Number(procedure.rows[0].cdProcedimento),
         ieOrigemProced: Number(procedure.rows[0].ieOrigemProced),
         dtPrevistaInternacao: input.dtPrevistaInternacao,
+        dsObservacao,
       },
     );
     const sequence = await connection.execute(

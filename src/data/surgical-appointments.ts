@@ -12,6 +12,9 @@ export interface SurgicalMaterialItem {
 
 /** Detalhes completos da solicitação de procedimento cirúrgico. */
 export interface SurgicalRequestDetails {
+  numeroSolicitacaoPortal?: string;
+  nrSequenciaFilaTasy?: string | null;
+  observacoes: string;
   diagnostico: string;
   alergias: string;
   cid: string;
@@ -68,6 +71,7 @@ export const surgicalAppointmentStatusLabels: Record<SurgicalAppointmentStatus, 
 };
 
 export const emptySurgicalRequestDetails: SurgicalRequestDetails = {
+  observacoes: "",
   diagnostico: "",
   alergias: "",
   cid: "",

@@ -202,5 +202,11 @@ export async function migrate(db) {
       );
       await tx.query("INSERT INTO portal.schema_migrations(version) VALUES (14)");
     }
+    if (
+      !(await tx.query("SELECT version FROM portal.schema_migrations WHERE version=15")).rows.length
+    ) {
+      await tx.exec("CREATE SEQUENCE IF NOT EXISTS portal.surgical_request_numbers");
+      await tx.query("INSERT INTO portal.schema_migrations(version) VALUES (15)");
+    }
   });
 }

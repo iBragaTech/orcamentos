@@ -97,6 +97,22 @@ const fmtDate = (value) =>
   value ? new Date(value).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : "—";
 const fmtTime = (value) =>
   value ? new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—";
+const portalToday = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type) => parts.find((item) => item.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+};
+const addCalendarMonths = (value, months) => {
+  const [year, month, day] = value.split("-").map(Number);
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
+};
 const rowDto = (row, user) => ({
   ...visibleRequest(row, user),
   id: row.id,
@@ -183,37 +199,71 @@ export function createPortalOperations(
     createSurgicalAppointment: async (input, user) => {
       allowed(user, ["Médico", "Gerais"]);
       const value = parse(surgicalAppointmentInput, input);
-      if (value.desiredDate < new Date().toISOString().slice(0, 10))
+      const today = portalToday();
+      if (value.desiredDate < today)
         throw new ApiError(400, "INVALID_DATE", "A data desejada não pode estar no passado.");
+      if (value.desiredDate > addCalendarMonths(today, 3))
+        throw new ApiError(400, "DATE_TOO_FAR", "O agendamento deve ocorrer em até 3 meses.");
       const cdConvenio = value.dados?.cdConvenio;
       const nrSeqProcInterno = value.dados?.procedimentoPrincipal?.[0]?.codigo;
       const dtPrevistaInternacao = value.dados?.dataCirurgia;
+      const surgeryDate =
+        typeof dtPrevistaInternacao === "string" ? dtPrevistaInternacao.slice(0, 10) : "";
       if (!/^\d{1,15}$/.test(String(cdConvenio ?? "")))
         throw new ApiError(400, "INVALID_CONVENIO", "Selecione um convênio válido do Tasy.");
       if (!/^\d{1,15}$/.test(String(nrSeqProcInterno ?? "")))
         throw new ApiError(400, "INVALID_PROCEDURE", "Selecione um procedimento interno do Tasy.");
-      if (typeof dtPrevistaInternacao !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dtPrevistaInternacao))
+      if (
+        typeof dtPrevistaInternacao !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dtPrevistaInternacao) ||
+        surgeryDate !== value.desiredDate
+      )
         throw new ApiError(400, "INVALID_DATE", "Informe a data e hora prevista da cirurgia.");
+      if (surgeryDate > addCalendarMonths(today, 3))
+        throw new ApiError(400, "DATE_TOO_FAR", "O agendamento deve ocorrer em até 3 meses.");
       if (!insertSurgicalWaitlist)
         throw new ApiError(503, "TASY_DISABLED", "A gravação da fila de espera no Tasy não está habilitada.");
-      await insertSurgicalWaitlist(
-        { nrCpf: value.patientCpf, cdConvenio: String(cdConvenio), nrSeqProcInterno: String(nrSeqProcInterno), dtPrevistaInternacao },
-        user,
-      );
-      const result = await db.query(
-        `INSERT INTO portal.surgical_appointments
-        (patient_name,patient_cpf,doctor_user_id,doctor_name,desired_date,dados)
-        VALUES ($1,$2,$3,$4,$5,$6::jsonb) RETURNING id`,
-        [
-          value.patientName,
-          value.patientCpf,
-          user.id,
-          user.nome,
-          value.desiredDate,
-          value.dados ? JSON.stringify(value.dados) : null,
-        ],
-      );
-      return result.rows[0].id;
+      return db.transaction(async (tx) => {
+        const numberResult = await tx.query(
+          "SELECT nextval('portal.surgical_request_numbers')::text AS value",
+        );
+        const portalNumber = `CIR-${today.slice(0, 4)}-${numberResult.rows[0].value.padStart(6, "0")}`;
+        const dados = {
+          ...(value.dados ?? {}),
+          numeroSolicitacaoPortal: portalNumber,
+          nrSequenciaFilaTasy: null,
+        };
+        const result = await tx.query(
+          `INSERT INTO portal.surgical_appointments
+          (patient_name,patient_cpf,doctor_user_id,doctor_name,desired_date,dados)
+          VALUES ($1,$2,$3,$4,$5,$6::jsonb) RETURNING id`,
+          [
+            value.patientName,
+            value.patientCpf,
+            user.id,
+            user.nome,
+            value.desiredDate,
+            JSON.stringify(dados),
+          ],
+        );
+        const id = result.rows[0].id;
+        const tasy = await insertSurgicalWaitlist(
+          {
+            nrCpf: value.patientCpf,
+            cdConvenio: String(cdConvenio),
+            nrSeqProcInterno: String(nrSeqProcInterno),
+            dtPrevistaInternacao,
+            numeroSolicitacaoPortal: portalNumber,
+          },
+          user,
+        );
+        dados.nrSequenciaFilaTasy = tasy.nrSequencia;
+        await tx.query("UPDATE portal.surgical_appointments SET dados=$2::jsonb,updated_at=now() WHERE id=$1", [
+          id,
+          JSON.stringify(dados),
+        ]);
+        return id;
+      });
     },
     cancelSurgicalAppointment: async (input, user) => {
       const value = parse(idInput, input);

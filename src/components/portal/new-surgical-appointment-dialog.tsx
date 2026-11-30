@@ -25,11 +25,11 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { TagInput } from "./tag-input";
 import { TasyInternalProcedureSelect } from "./tasy-internal-procedure-select";
-import { TasyOpmeSelect, type TasyOpmeItem } from "./tasy-opme-select";
 import { TasySurgicalInsuranceSelect } from "./tasy-surgical-insurance-select";
 import { RequiredMark } from "./item-quantity";
 import { useCreateSurgicalAppointment } from "@/lib/data/hooks";
 import { useSession } from "@/lib/auth/session";
+import { useDoctorBlockTime } from "@/lib/data/use-doctor-block-time";
 import { isValidCpf } from "@/lib/data/tasy";
 import { getTasyClient } from "@/lib/data/tasy-supabase";
 import { TasyPatientSearch } from "@/components/portal/tasy-patient-search";
@@ -61,6 +61,15 @@ const initialForm: FormState = {
 function today(): string {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
+function addMonths(value: string, months: number): string {
+  const [year = 0, month = 1, day = 1] = value.split("-").map(Number);
+  const targetMonth = new Date(year, month - 1 + months, 1);
+  const lastDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();
+  const date = new Date(targetMonth.getFullYear(), targetMonth.getMonth(), Math.min(day, lastDay));
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 10);
 }
 
@@ -228,6 +237,12 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
   const cidLookupRevision = useRef(0);
   const create = useCreateSurgicalAppointment();
   const { user } = useSession();
+  const maxSurgeryDate = addMonths(today(), 3);
+  const blockTime = useDoctorBlockTime({
+    open,
+    medical: user?.perfil === "Médico",
+    procedureCode: form.procedimentoPrincipal[0]?.cdProcedimento ?? undefined,
+  });
 
   function set(key: keyof FormState, value: string) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -270,7 +285,10 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
     if (!form.dataCirurgia) return void toast.error("Informe a data prevista da cirurgia.");
     if (form.dataCirurgia.slice(0, 10) < today())
       return void toast.error("A data prevista da cirurgia não pode estar no passado.");
-    if (!form.duracaoPrevistaMin || form.duracaoPrevistaMin < 1)
+    if (form.dataCirurgia.slice(0, 10) > maxSurgeryDate)
+      return void toast.error("O agendamento deve ocorrer em até 3 meses.");
+    const durationMinutes = toInt(blockTime.value);
+    if (!durationMinutes || durationMinutes < 1)
       return void toast.error("Informe a duração prevista em minutos.");
     if (!form.porte) return void toast.error("Informe o porte da cirurgia.");
     if (!form.anestesia) return void toast.error("Informe a anestesia.");
@@ -290,6 +308,8 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
     const desiredDate = form.dataCirurgia.slice(0, 10);
     const dados: SurgicalRequestDetails = {
       ...form,
+      observacoes: form.observacoes.trim(),
+      duracaoPrevistaMin: durationMinutes,
       procedimentoPrincipal: form.procedimentoPrincipal,
       origemOutros: form.origemOutros.trim(),
       convenio: form.convenio.trim(),
@@ -431,6 +451,15 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                 />
               </Field>
             </div>
+            <Field label="Observações">
+              <Textarea
+                rows={2}
+                value={form.observacoes}
+                maxLength={2000}
+                placeholder="Informações complementares sobre a solicitação"
+                onChange={(event) => setD("observacoes", event.target.value)}
+              />
+            </Field>
             <Field label={<span>Diagnóstico <RequiredMark /></span>}>
               <Textarea
                 rows={3}
@@ -500,10 +529,32 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
           {/* Informações sobre a cirurgia */}
           <div className="grid gap-4">
             <SectionTitle>Informações sobre a cirurgia</SectionTitle>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={<span>Convênio <RequiredMark /></span>}>
+                <TasySurgicalInsuranceSelect
+                  value={form.cdConvenio ?? ""}
+                  label={form.convenio}
+                  onChange={(item) => {
+                    setForm((current) => ({
+                      ...current,
+                      convenio: `${item.codigo} - ${item.nome}`,
+                      cdConvenio: item.codigo,
+                    }));
+                  }}
+                />
+              </Field>
+              <Field label={<span>Cirurgião <RequiredMark /></span>}>
+                <Input value={user?.nome ?? ""} disabled readOnly />
+              </Field>
+            </div>
             <Field label={<span>Procedimento principal <RequiredMark /></span>}>
               <TasyInternalProcedureSelect
                 value={form.procedimentoPrincipal}
-                onChange={(items) => setD("procedimentoPrincipal", items)}
+                onChange={(items) => {
+                  setD("procedimentoPrincipal", items);
+                  blockTime.reset();
+                  setD("duracaoPrevistaMin", null);
+                }}
                 placeholder="Pesquisar procedimento principal..."
               />
             </Field>
@@ -562,28 +613,11 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
               )}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={<span>Convênio <RequiredMark /></span>}>
-                <TasySurgicalInsuranceSelect
-                  value={form.cdConvenio ?? ""}
-                  label={form.convenio}
-                  onChange={(item) => {
-                    setForm((current) => ({
-                      ...current,
-                      convenio: `${item.codigo} - ${item.nome}`,
-                      cdConvenio: item.codigo,
-                    }));
-                  }}
-                />
-              </Field>
-              <Field label={<span>Cirurgião <RequiredMark /></span>}>
-                <Input value={user?.nome ?? ""} disabled readOnly />
-              </Field>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
               <Field label={<span>Data prevista da cirurgia <RequiredMark /></span>}>
                 <Input
                   type="datetime-local"
                   min={nowLocal()}
+                  max={`${maxSurgeryDate}T23:59`}
                   value={form.dataCirurgia}
                   onChange={(event) => setD("dataCirurgia", event.target.value)}
                 />
@@ -593,11 +627,16 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                   type="number"
                   min={1}
                   inputMode="numeric"
-                  value={form.duracaoPrevistaMin ?? ""}
-                  onChange={(event) =>
-                    setD("duracaoPrevistaMin", toInt(event.target.value))
-                  }
+                  value={blockTime.value}
+                  readOnly={blockTime.readOnly}
+                  aria-busy={blockTime.loading}
+                  onChange={(event) => {
+                    blockTime.setValue(event.target.value);
+                    setD("duracaoPrevistaMin", toInt(event.target.value));
+                  }}
                 />
+                <p className="text-xs text-muted-foreground" aria-live="polite">{blockTime.hint}</p>
+                {blockTime.warning && <p role="alert" className="text-sm text-amber-700">{blockTime.warning}</p>}
               </Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
@@ -708,24 +747,10 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
               />
             </div>
             <Field label="Descrição do material especial (OPME)">
-              <TasyOpmeSelect
-                value={form.opme.map((item) => ({
-                  codigo: item.codigo ?? item.material,
-                  nome: item.material,
-                  grupo: item.grupo ?? null,
-                  quantidade: item.quantidade ?? 1,
-                }))}
-                onChange={(items: TasyOpmeItem[]) =>
-                  setD(
-                    "opme",
-                    items.map((item) => ({
-                      codigo: item.codigo,
-                      material: item.nome,
-                      grupo: item.grupo,
-                      quantidade: item.quantidade ?? 1,
-                    })),
-                  )
-                }
+              <MaterialRows
+                items={form.opme}
+                onChange={(items) => setD("opme", items)}
+                materialLabel="Descrição do material OPME"
               />
             </Field>
           </div>

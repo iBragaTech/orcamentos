@@ -57,7 +57,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
     signal: AbortSignal.timeout(
       path.includes("/v1/portal/createRequest") ||
         path.includes("/v1/portal/calculateRequest") ||
-        path.includes("/v1/portal/updateRequestItems")
+      path.includes("/v1/portal/updateRequestItems") ||
+      path.includes("/v1/portal/createSurgicalAppointment")
         ? 180000
         : 30000,
     ),
