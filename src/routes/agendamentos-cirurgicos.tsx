@@ -155,6 +155,16 @@ function ViewSurgicalAppointmentButton({
   const fields: [string, string][] = [
     ["Número no portal", display(data?.numeroSolicitacaoPortal)],
     ["Sequência da fila Tasy", display(data?.nrSequenciaFilaTasy)],
+    [
+      "Situação no Tasy",
+      data?.statusFilaTasy === "registrada"
+        ? "Registrada"
+        : data?.statusFilaTasy === "falhou"
+          ? "Falhou"
+          : data?.statusFilaTasy === "verificar"
+            ? "Confirme no Tasy antes de reenviar"
+            : "Pendente de confirmação",
+    ],
     ["Paciente", appointment.patientName],
     ["CPF", cpfBr(appointment.patientCpf)],
     ["Médico solicitante", appointment.doctorName],
@@ -338,7 +348,7 @@ function SurgicalAppointmentsPage() {
                     <TableCell className="font-medium">{dateBr(appointment.desiredDate)}</TableCell>
                     <TableCell className="text-muted-foreground">
                       {appointment.dados?.numeroSolicitacaoPortal ?? "—"}
-                      <span className="block text-xs">Fila Tasy: {appointment.dados?.nrSequenciaFilaTasy ?? "pendente"}</span>
+                      <span className="block text-xs">Fila Tasy: {appointment.dados?.nrSequenciaFilaTasy ?? appointment.dados?.statusFilaTasy ?? "pendente"}</span>
                     </TableCell>
                     <TableCell className="text-muted-foreground">{createdDate(appointment.createdAt)}</TableCell>
                     <TableCell><Status status={appointment.status} /></TableCell>

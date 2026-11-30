@@ -90,6 +90,8 @@ export function useSurgicalAppointments() {
     queryKey: ["surgical_appointments"],
     queryFn: () => repository.listSurgicalAppointments(),
     enabled: allowed,
+    refetchInterval: (query) =>
+      query.state.data?.some((item) => item.dados?.statusFilaTasy === "pendente") ? 5000 : false,
   });
 }
 
@@ -97,7 +99,7 @@ export function useCreateSurgicalAppointment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: NewSurgicalAppointmentInput) => repository.createSurgicalAppointment(input),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["surgical_appointments"] }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["surgical_appointments"] }),
   });
 }
 

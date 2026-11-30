@@ -223,31 +223,33 @@ export function createPortalOperations(
         throw new ApiError(400, "DATE_TOO_FAR", "O agendamento deve ocorrer em até 3 meses.");
       if (!insertSurgicalWaitlist)
         throw new ApiError(503, "TASY_DISABLED", "A gravação da fila de espera no Tasy não está habilitada.");
-      return db.transaction(async (tx) => {
-        const numberResult = await tx.query(
-          "SELECT nextval('portal.surgical_request_numbers')::text AS value",
-        );
-        const portalNumber = `CIR-${today.slice(0, 4)}-${numberResult.rows[0].value.padStart(6, "0")}`;
-        const dados = {
-          ...(value.dados ?? {}),
-          numeroSolicitacaoPortal: portalNumber,
-          nrSequenciaFilaTasy: null,
-        };
-        const result = await tx.query(
-          `INSERT INTO portal.surgical_appointments
-          (patient_name,patient_cpf,doctor_user_id,doctor_name,desired_date,dados)
-          VALUES ($1,$2,$3,$4,$5,$6::jsonb) RETURNING id`,
-          [
-            value.patientName,
-            value.patientCpf,
-            user.id,
-            user.nome,
-            value.desiredDate,
-            JSON.stringify(dados),
-          ],
-        );
-        const id = result.rows[0].id;
-        const tasy = await insertSurgicalWaitlist(
+      const numberResult = await db.query(
+        "SELECT nextval('portal.surgical_request_numbers')::text AS value",
+      );
+      const portalNumber = `CIR-${today.slice(0, 4)}-${numberResult.rows[0].value.padStart(6, "0")}`;
+      const dados = {
+        ...(value.dados ?? {}),
+        numeroSolicitacaoPortal: portalNumber,
+        nrSequenciaFilaTasy: null,
+        statusFilaTasy: "pendente",
+      };
+      const result = await db.query(
+        `INSERT INTO portal.surgical_appointments
+        (patient_name,patient_cpf,doctor_user_id,doctor_name,desired_date,dados)
+        VALUES ($1,$2,$3,$4,$5,$6::jsonb) RETURNING id`,
+        [
+          value.patientName,
+          value.patientCpf,
+          user.id,
+          user.nome,
+          value.desiredDate,
+          JSON.stringify(dados),
+        ],
+      );
+      const id = result.rows[0].id;
+      let tasy;
+      try {
+        tasy = await insertSurgicalWaitlist(
           {
             nrCpf: value.patientCpf,
             cdConvenio: String(cdConvenio),
@@ -257,13 +259,21 @@ export function createPortalOperations(
           },
           user,
         );
-        dados.nrSequenciaFilaTasy = tasy.nrSequencia;
-        await tx.query("UPDATE portal.surgical_appointments SET dados=$2::jsonb,updated_at=now() WHERE id=$1", [
-          id,
-          JSON.stringify(dados),
-        ]);
-        return id;
-      });
+      } catch (error) {
+        dados.statusFilaTasy = error?.code === "WRITE_OUTCOME_UNKNOWN" ? "verificar" : "falhou";
+        await db.query(
+          "UPDATE portal.surgical_appointments SET dados=$2::jsonb,updated_at=now() WHERE id=$1",
+          [id, JSON.stringify(dados)],
+        );
+        throw error;
+      }
+      dados.nrSequenciaFilaTasy = tasy.nrSequencia;
+      dados.statusFilaTasy = "registrada";
+      await db.query(
+        "UPDATE portal.surgical_appointments SET dados=$2::jsonb,updated_at=now() WHERE id=$1",
+        [id, JSON.stringify(dados)],
+      );
+      return id;
     },
     cancelSurgicalAppointment: async (input, user) => {
       const value = parse(idInput, input);

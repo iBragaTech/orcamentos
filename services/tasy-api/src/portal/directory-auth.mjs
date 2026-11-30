@@ -31,18 +31,11 @@ export async function createDirectoryAuthenticator(env = process.env) {
   };
   const upnSuffix = (env.AD_DOMAIN || env.PORTAL_AD_UPN_SUFFIX || "").trim();
   if (!upnSuffix) throw new Error("Configure PORTAL_AD_UPN_SUFFIX para habilitar o AD.");
-  return async (username, password, suppliedLogin) => {
-    const supplied = String(suppliedLogin ?? "").trim();
-    const suppliedSam = supplied.split("\\").at(-1).split("@")[0];
-    // Honor an explicitly supplied UPN/DOMAIN\\user only when it names the
-    // same sAMAccountName already registered for this portal account.
-    const suppliedIsQualified = supplied.includes("@") || supplied.includes("\\");
-    const bindLogin =
-      suppliedIsQualified && suppliedSam.toLowerCase() === username.toLowerCase()
-        ? supplied
-        : username.includes("@")
-          ? username
-          : `${username}@${upnSuffix}`;
+  return async (username, password) => {
+    // The portal login may be an e-mail address whose suffix differs from the
+    // AD UPN. Always bind with the configured UPN suffix and the account's sAM.
+    const samAccountName = String(username).trim().split("\\").at(-1).split("@")[0];
+    const bindLogin = `${samAccountName}@${upnSuffix}`;
     const client = new Client({ url, timeout: 8000, connectTimeout: 5000, tlsOptions });
     try {
       await client.bind(bindLogin, password);

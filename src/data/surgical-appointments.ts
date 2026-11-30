@@ -14,6 +14,7 @@ export interface SurgicalMaterialItem {
 export interface SurgicalRequestDetails {
   numeroSolicitacaoPortal?: string;
   nrSequenciaFilaTasy?: string | null;
+  statusFilaTasy?: "pendente" | "registrada" | "falhou" | "verificar";
   observacoes: string;
   diagnostico: string;
   alergias: string;
