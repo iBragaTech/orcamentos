@@ -208,5 +208,19 @@ export async function migrate(db) {
       await tx.exec("CREATE SEQUENCE IF NOT EXISTS portal.surgical_request_numbers");
       await tx.query("INSERT INTO portal.schema_migrations(version) VALUES (15)");
     }
+    if (
+      !(await tx.query("SELECT version FROM portal.schema_migrations WHERE version=16")).rows.length
+    ) {
+      await tx.exec(`ALTER TABLE portal.users DROP CONSTRAINT users_perfil_check;
+        ALTER TABLE portal.users ADD CONSTRAINT users_perfil_check CHECK
+        (perfil IN ('Administrador','Comercial','Médico','Custos','Gerais','Secretária'));
+        CREATE TABLE portal.secretary_doctors (
+          secretary_id uuid NOT NULL REFERENCES portal.users(id) ON DELETE CASCADE,
+          doctor_id uuid NOT NULL REFERENCES portal.users(id) ON DELETE CASCADE,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (secretary_id, doctor_id)
+        );`);
+      await tx.query("INSERT INTO portal.schema_migrations(version) VALUES (16)");
+    }
   });
 }

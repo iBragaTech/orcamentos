@@ -1,3 +1,4 @@
+import { secretaryOperations } from "./request-scope.mjs";
 import { importLegacyLinks, createLinkResolver } from "./tasy-users.mjs";
 import { createApp } from "../app.mjs";
 import { createLocalAuth, publicUser } from "./auth.mjs";
@@ -200,6 +201,8 @@ export async function createPortalApp({
   });
   app.post("/v1/portal/:operation", { onRequest: signed }, async (request, reply) => {
     const op = request.params.operation;
+    if (request.portalUser.perfil === "Secretária" && !secretaryOperations.has(op))
+      throw new ApiError(403, "FORBIDDEN", "Operação não autorizada para seu perfil.");
     if (!["getMyTasyOptions", "saveMyTasyLink"].includes(op)) {
       requireTasyLink(request.portalUser);
       if (!request.portalUser.portal_access_ready) {

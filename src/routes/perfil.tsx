@@ -52,6 +52,10 @@ const perfilDescricao: Record<Perfil, string[]> = {
     "Visualização de todas as solicitações cirúrgicas",
     "Criação de solicitações cirúrgicas",
   ],
+  Secretária: [
+    "Criação de orçamentos em nome dos médicos atribuídos a você",
+    "Visualização apenas dos orçamentos desses médicos",
+  ],
 };
 
 function PerfilPage() {

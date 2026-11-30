@@ -22,6 +22,20 @@
       "when": 1795035933510,
       "tag": "0002_request_doctor_user",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796059979725,
+      "tag": "0003_user_profile_secretaria",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796060049682,
+      "tag": "0004_secretary_doctors",
+      "breakpoints": true
     }
   ]
 }

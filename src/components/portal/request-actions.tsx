@@ -37,7 +37,7 @@ export function RequestActions({
   const [reason, setReason] = useState("");
   const [previous, setPrevious] = useState({ telefone: "", observacoes: "" });
   const [busy, setBusy] = useState(false);
-  if (!user) return null;
+  if (!user || user.perfil === "Secretária") return null;
   if (request.tasyGerenciado && !phoneOnly) return null;
   if (phoneOnly && !request.tasy?.cdPessoaFisica) return null;
   const editPhoneOnly = phoneOnly || user.perfil === "Médico";

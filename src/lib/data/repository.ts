@@ -290,18 +290,29 @@ const supabaseRepository = {
   },
 
   async listUsers(): Promise<PortalUser[]> {
-    const data = (await portalRpc<any[] | null>("portal_listar_usuarios")) ?? [];
+    const [data, vinculos] = await Promise.all([
+      portalRpc<any[] | null>("portal_listar_usuarios").then((rows) => rows ?? []),
+      portalRpc<any[] | null>("portal_listar_vinculos_secretarias").then((rows) => rows ?? []),
+    ]);
+    const medicosPorSecretaria = new Map<string, string[]>();
+    for (const v of vinculos as any[]) {
+      const lista = medicosPorSecretaria.get(v.secretary_id) ?? [];
+      lista.push(v.doctor_id);
+      medicosPorSecretaria.set(v.secretary_id, lista);
+    }
     const labels: Record<string, PortalUser["perfil"]> = {
       administrador: "Administrador",
       comercial: "Comercial",
       medico: "Médico",
       gerais: "Gerais",
+      secretaria: "Secretária",
     };
     return (data as any[]).map((u) => ({
       id: u.id,
       nome: u.nome,
       email: u.email,
       perfil: labels[u.perfil] ?? "Comercial",
+      medicoIds: medicosPorSecretaria.get(u.id) ?? [],
       portalAccessReady: u.portal_access_ready !== false,
       ativo: u.ativo,
       ultimoAcesso: fmtDateTime(u.ultimo_acesso),
@@ -313,6 +324,7 @@ const supabaseRepository = {
     nome: string;
     email: string;
     perfil: PortalUser["perfil"];
+    medicoIds?: string[];
     authSource?: "ad";
     adLogin?: string;
   }): Promise<void> {
@@ -321,14 +333,21 @@ const supabaseRepository = {
       Comercial: "comercial",
       Médico: "medico",
       Gerais: "gerais",
+      Secretária: "secretaria",
     };
-    const { error } = await (supabase as any).rpc("portal_atualizar_usuario", {
+    const perfil = perfilDb[input.perfil];
+    if (!perfil) throw new Error("Este perfil não está disponível nesta versão do portal.");
+    await portalRpc("portal_atualizar_usuario", {
       p_id: input.id,
       p_nome: input.nome,
       p_email: input.email,
-      p_perfil: perfilDb[input.perfil],
+      p_perfil: perfil,
     });
-    if (error) throw new Error(error.message);
+    if (input.perfil === "Secretária" && input.medicoIds)
+      await portalRpc("portal_definir_medicos_secretaria", {
+        p_user_id: input.id,
+        p_medicos: input.medicoIds,
+      });
   },
 
   async deleteUser(id: string): Promise<void> {
@@ -364,6 +383,7 @@ const supabaseRepository = {
       comercial: "Comercial",
       medico: "Médico",
       gerais: "Gerais",
+      secretaria: "Secretária",
     };
     return {
       id: row.id as string,
@@ -404,6 +424,7 @@ const supabaseRepository = {
     nome: string;
     email: string;
     perfil: PortalUser["perfil"];
+    medicoIds?: string[];
     authSource?: "portal" | "ad";
     adLogin?: string;
     senha?: string;
@@ -424,14 +445,30 @@ const supabaseRepository = {
       Administrador: "administrador",
       Comercial: "comercial",
       Médico: "medico",
+      Gerais: "gerais",
+      Secretária: "secretaria",
     };
-    const { error } = await (supabase as any).rpc("criar_usuario", {
+    const { data, error } = await (supabase as any).rpc("criar_usuario", {
       p_nome: input.nome,
       p_email: input.email,
       p_perfil: perfilDb[input.perfil] ?? "comercial",
       p_senha: input.senha,
     });
     if (error) throw new Error(error.message);
+    if (input.perfil === "Secretária") {
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row?.id) throw new Error("Usuário cadastrado, mas não foi possível atribuir os médicos.");
+      try {
+        await portalRpc("portal_definir_medicos_secretaria", {
+          p_user_id: row.id,
+          p_medicos: input.medicoIds ?? [],
+        });
+      } catch (e) {
+        throw new Error(
+          `Usuário cadastrado, mas os médicos não foram atribuídos: ${e instanceof Error ? e.message : "erro"}. Edite o usuário para atribuir.`,
+        );
+      }
+    }
   },
 
   async getTimeline(requestId: string): Promise<TimelineEvent[]> {

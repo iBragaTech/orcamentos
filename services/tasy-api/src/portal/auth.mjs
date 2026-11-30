@@ -14,7 +14,7 @@ export const userSchema = z
       .email()
       .max(254)
       .transform((s) => s.toLowerCase()),
-    perfil: z.enum(["Administrador", "Comercial", "Médico", "Custos", "Gerais"]),
+    perfil: z.enum(["Administrador", "Comercial", "Médico", "Custos", "Gerais", "Secretária"]),
     authSource: z.enum(["portal", "ad"]).default("portal"),
     adLogin: z.string().trim().min(1).max(254).optional(),
     senha: passwordSchema.optional(),
@@ -26,7 +26,7 @@ export function parse(schema, input) {
     const messages = {
       nome: "Nome: informe de 1 a 120 caracteres.",
       email: "E-mail: informe um endereço válido, com até 254 caracteres.",
-      perfil: "Perfil inválido. Selecione Administrador, Comercial, Médico, Custos ou Gerais.",
+      perfil: "Perfil inválido. Selecione Administrador, Comercial, Médico, Custos, Gerais ou Secretária.",
       senha: "Senha inicial: informe de 12 a 128 caracteres.",
       nmUsuario: "Usuário Tasy (NM_USUARIO): informe de 1 a 15 caracteres.",
       cdPerfil: "Código do perfil Tasy: informe um número inteiro positivo válido.",

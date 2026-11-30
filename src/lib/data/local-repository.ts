@@ -37,6 +37,7 @@ export const localRepository = {
     nome: string;
     email: string;
     perfil: PortalUser["perfil"];
+    medicoIds?: string[];
     authSource?: "portal" | "ad";
     adLogin?: string;
     senha?: string;
@@ -51,6 +52,7 @@ export const localRepository = {
     nome: string;
     email: string;
     perfil: PortalUser["perfil"];
+    medicoIds?: string[];
     authSource?: "ad";
     adLogin?: string;
   }) => portalCall<void>("updateUser", input),

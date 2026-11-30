@@ -1,3 +1,4 @@
+import { requestScope } from "./request-scope.mjs";
 import { z } from "zod";
 import { ApiError } from "../errors.mjs";
 import { tasySelection } from "../orcamento-schema.mjs";
@@ -8,7 +9,7 @@ export function createExportService({ db, send, principals, resolvePrincipal }) 
         `SELECT * FROM portal.requests WHERE id=$1
       AND COALESCE(data->>'excluido','false') <> 'true'
       AND COALESCE(data->>'inativo','false') <> 'true'
-      AND ($2 <> 'Médico' OR created_by=$3 OR assigned_to=$3) ${lock ? "FOR UPDATE" : ""}`,
+      AND ${requestScope("$2", "$3")} ${lock ? "FOR UPDATE" : ""}`,
         [id, user.perfil, user.id],
       )
     ).rows[0];

@@ -107,7 +107,7 @@ export function createLinkResolver(db, validate) {
     )
       operations.push("catalogos.procedimentos-internos");
     if (
-      ["Médico", "Administrador"].includes(user.perfil) &&
+      ["Médico", "Secretária", "Administrador"].includes(user.perfil) &&
       operations.includes("pessoas-fisicas.consultar") &&
       !operations.includes("pessoas-fisicas.atualizar-email")
     )
@@ -123,13 +123,13 @@ export function createLinkResolver(db, validate) {
     )
       operations.push("pacientes-espera.criar");
     if (
-      ["Médico", "Comercial", "Custos", "Administrador"].includes(user.perfil) &&
+      ["Médico", "Secretária", "Comercial", "Custos", "Administrador"].includes(user.perfil) &&
       operations.includes("pessoas-fisicas.consultar") &&
       !operations.includes("orcamentos.enviar")
     )
       operations.push("orcamentos.enviar");
     if (
-      ["Médico", "Administrador", "Comercial", "Custos"].includes(user.perfil) &&
+      ["Médico", "Secretária", "Administrador", "Comercial", "Custos"].includes(user.perfil) &&
       operations.includes("pessoas-fisicas.consultar") &&
       !operations.includes("pessoas-fisicas.atualizar-telefone")
     )

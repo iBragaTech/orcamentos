@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -39,6 +40,7 @@ import {
   useActivateUser,
   useCreateUser,
   useDeleteUser,
+  useDoctors,
   usePortalUsers,
   useUpdateUser,
 } from "@/lib/data/hooks";
@@ -86,15 +88,66 @@ const perfilStyle: Record<string, string> = {
   Comercial: "bg-muted text-secondary-foreground ring-border",
   Médico: "bg-success-soft text-success ring-success/25",
   Gerais: "bg-primary-soft text-primary ring-primary/25",
+  Secretária: "bg-warning-soft text-warning-foreground ring-warning/25",
 };
+
+// Médicos que a secretária pode representar ao criar orçamentos.
+function SecretaryDoctorsField({
+  idPrefix,
+  value,
+  onChange,
+}: {
+  idPrefix: string;
+  value: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const { data: medicos = [], isLoading } = useDoctors();
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="mb-2 text-sm font-medium leading-none">Médicos atribuídos</legend>
+      {isLoading ? (
+        <p className="text-sm text-muted-foreground">Carregando médicos...</p>
+      ) : medicos.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Nenhum médico ativo cadastrado. Cadastre um médico antes de criar a secretária.
+        </p>
+      ) : (
+        <div className="grid max-h-48 gap-1 overflow-y-auto rounded-md border border-border p-2">
+          {medicos.map((m) => {
+            const id = `${idPrefix}-medico-${m.id}`;
+            const checked = value.includes(m.id);
+            return (
+              <label
+                key={m.id}
+                htmlFor={id}
+                className="flex min-w-0 cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted"
+              >
+                <Checkbox
+                  id={id}
+                  checked={checked}
+                  onCheckedChange={(next) =>
+                    onChange(next === true ? [...value, m.id] : value.filter((v) => v !== m.id))
+                  }
+                />
+                <span className="truncate">{m.nome}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">
+        A secretária cria e acompanha orçamentos somente destes médicos.
+      </p>
+    </fieldset>
+  );
+}
 
 function NewUserDialog() {
   const [open, setOpen] = useState(false);
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
-  const [perfil, setPerfil] = useState<"Administrador" | "Comercial" | "Médico" | "Custos" | "Gerais" | "">(
-    "",
-  );
+  const [perfil, setPerfil] = useState<PortalUser["perfil"] | "">("");
+  const [medicoIds, setMedicoIds] = useState<string[]>([]);
   const [senha, setSenha] = useState("");
   const [adLogin, setAdLogin] = useState("");
   const [authSource, setAuthSource] = useState<"portal" | "ad">("portal");
@@ -108,6 +161,10 @@ function NewUserDialog() {
     }
     if (authSource === "ad" && !adLogin.trim()) {
       toast.error("Informe o usuário de rede (AD).");
+      return;
+    }
+    if (perfil === "Secretária" && medicoIds.length === 0) {
+      toast.error("Selecione ao menos um médico para a secretária.");
       return;
     }
     if (authSource === "portal" && senha.length < (localAuthEnabled ? 12 : 6)) {
@@ -136,6 +193,7 @@ function NewUserDialog() {
         nome: nome.trim(),
         email: email.trim(),
         perfil,
+        ...(perfil === "Secretária" ? { medicoIds } : {}),
         authSource,
         ...(authSource === "ad" ? { adLogin: adLogin.trim() } : {}),
         ...(authSource === "portal" ? { senha } : {}),
@@ -145,6 +203,7 @@ function NewUserDialog() {
       setNome("");
       setEmail("");
       setPerfil("");
+      setMedicoIds([]);
       setSenha("");
       setAdLogin("");
       setAuthSource("portal");
@@ -203,9 +262,13 @@ function NewUserDialog() {
                 <SelectItem value="Custos">Custos</SelectItem>
                 <SelectItem value="Médico">Médico</SelectItem>
                 <SelectItem value="Gerais">Gerais</SelectItem>
+                <SelectItem value="Secretária">Secretária</SelectItem>
               </SelectContent>
             </Select>
           </div>}
+          {authSource !== "ad" && perfil === "Secretária" && (
+            <SecretaryDoctorsField idPrefix="novo" value={medicoIds} onChange={setMedicoIds} />
+          )}
           <div className="grid gap-2">
             <Label>Autenticação</Label>
               <Select
@@ -284,16 +347,22 @@ function EditUserDialog({ user }: { user: PortalUser }) {
   const [nome, setNome] = useState(user.nome);
   const [email, setEmail] = useState(user.email);
   const [perfil, setPerfil] = useState<PortalUser["perfil"]>(user.perfil);
+  const [medicoIds, setMedicoIds] = useState<string[]>(user.medicoIds ?? []);
   const [authSource, setAuthSource] = useState<"portal" | "ad">(user.authSource ?? "portal");
   const [adLogin, setAdLogin] = useState(user.adLogin ?? "");
   const update = useUpdateUser();
   async function save() {
+    if (perfil === "Secretária" && medicoIds.length === 0) {
+      toast.error("Selecione ao menos um médico para a secretária.");
+      return;
+    }
     try {
       await update.mutateAsync({
         id: user.id,
         nome: nome.trim(),
         email: email.trim(),
         perfil,
+        ...(perfil === "Secretária" ? { medicoIds } : {}),
         ...(localAuthEnabled && authSource === "ad"
           ? { authSource: "ad" as const, adLogin: adLogin.trim() }
           : {}),
@@ -313,6 +382,7 @@ function EditUserDialog({ user }: { user: PortalUser }) {
           setNome(user.nome);
           setEmail(user.email);
           setPerfil(user.perfil);
+          setMedicoIds(user.medicoIds ?? []);
           setAuthSource(user.authSource ?? "portal");
           setAdLogin(user.adLogin ?? "");
           setOpen(true);
@@ -321,7 +391,7 @@ function EditUserDialog({ user }: { user: PortalUser }) {
         <Pencil className="h-4 w-4" />
         <span className="sr-only">Editar {user.nome}</span>
       </Button>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Editar usuário</DialogTitle>
           <DialogDescription>Altere os dados, o perfil e o método de acesso.</DialogDescription>
@@ -347,9 +417,17 @@ function EditUserDialog({ user }: { user: PortalUser }) {
                 <SelectItem value="Custos">Custos</SelectItem>
                 <SelectItem value="Médico">Médico</SelectItem>
                 <SelectItem value="Gerais">Gerais</SelectItem>
+                <SelectItem value="Secretária">Secretária</SelectItem>
               </SelectContent>
             </Select>
           </div>
+          {perfil === "Secretária" && (
+            <SecretaryDoctorsField
+              idPrefix={`editar-${user.id}`}
+              value={medicoIds}
+              onChange={setMedicoIds}
+            />
+          )}
           {localAuthEnabled && (
             <>
               <div className="grid gap-2">
@@ -545,6 +623,13 @@ function UsuariosPage() {
                     >
                       {u.portalAccessReady === false ? "Aguardando perfil" : u.perfil}
                     </span>
+                    {u.perfil === "Secretária" && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {(u.medicoIds ?? []).length === 1
+                          ? "1 médico atribuído"
+                          : `${(u.medicoIds ?? []).length} médicos atribuídos`}
+                      </p>
+                    )}
                   </TableCell>
                   {localAuthEnabled && (
                     <TableCell>
