@@ -539,6 +539,7 @@ export function createPortalOperations(
             email: value.email ?? "",
           },
           solicitante: user.nome,
+          origemSolicitacao: value.origem,
           medico: value.origem === "medico" ? user.nome : "—",
           crm: "",
           especialidade: value.especialidade || "",

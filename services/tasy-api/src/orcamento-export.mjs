@@ -275,18 +275,48 @@ export function createBudgetExporter({ pool, enabled = false, audit = () => {} }
       const next = async (name) =>
         (await c.execute(`SELECT TO_CHAR(TASY.${name}.NEXTVAL) AS "id" FROM dual`)).rows[0].id;
       const id = await next("ORCAMENTO_PACIENTE_SEQ");
+      const isDoctorRequest =
+        snapshot.data.origemSolicitacao === "medico" ||
+        (snapshot.data.origemSolicitacao == null &&
+          typeof snapshot.data.medico === "string" &&
+          snapshot.data.medico !== "—");
+      let cdMedico;
+      if (isDoctorRequest) {
+        const doctors = await c.execute(
+          `SELECT cd_pessoa_fisica AS "cdMedico" FROM TASY.usuario
+           WHERE LOWER(nm_usuario)=LOWER(:usuario) AND ie_situacao='A'`,
+          { usuario: principal.tasyUsername },
+          { maxRows: 2 },
+        );
+        if (doctors.rows?.length !== 1 || !doctors.rows[0].cdMedico)
+          throw new ApiError(
+            409,
+            "DOCTOR_PERSON_NOT_FOUND",
+            "O usuário Tasy do médico não possui CD_PESSOA_FISICA ativo para vincular ao orçamento.",
+          );
+        cdMedico = String(doctors.rows[0].cdMedico);
+      }
+      const budgetColumns = isDoctorRequest
+        ? `nr_sequencia_orcamento,cd_estabelecimento,cd_pessoa_fisica,cd_medico,dt_orcamento,
+           cd_convenio,cd_categoria,ie_status_orcamento,dt_atualizacao,nm_usuario,
+           dt_atualizacao_nrec,nm_usuario_nrec,ds_observacao,
+           cd_condicao_pagamento,ie_calculo_valor,vl_deposito`
+        : `nr_sequencia_orcamento,cd_estabelecimento,cd_pessoa_fisica,dt_orcamento,
+           cd_convenio,cd_categoria,ie_status_orcamento,dt_atualizacao,nm_usuario,
+           dt_atualizacao_nrec,nm_usuario_nrec,ds_observacao,
+           cd_condicao_pagamento,ie_calculo_valor,vl_deposito`;
+      const budgetValues = isDoctorRequest
+        ? `:id,:estab,:pessoa,:cdMedico,SYSDATE,:convenio,:categoria,6,SYSDATE,:usuario,SYSDATE,:usuario,:obs,
+           :condicaoPagamento,:calculoValor,:deposito`
+        : `:id,:estab,:pessoa,SYSDATE,:convenio,:categoria,6,SYSDATE,:usuario,SYSDATE,:usuario,:obs,
+           :condicaoPagamento,:calculoValor,:deposito`;
       await c.execute(
-        `INSERT INTO TASY.orcamento_paciente
-        (nr_sequencia_orcamento,cd_estabelecimento,cd_pessoa_fisica,dt_orcamento,
-         cd_convenio,cd_categoria,ie_status_orcamento,dt_atualizacao,nm_usuario,
-         dt_atualizacao_nrec,nm_usuario_nrec,ds_observacao,
-         cd_condicao_pagamento,ie_calculo_valor,vl_deposito)
-        VALUES (:id,:estab,:pessoa,SYSDATE,:convenio,:categoria,6,SYSDATE,:usuario,SYSDATE,:usuario,:obs,
-          :condicaoPagamento,:calculoValor,:deposito)`,
+        `INSERT INTO TASY.orcamento_paciente (${budgetColumns}) VALUES (${budgetValues})`,
         {
           id,
           estab: principal.tasyEstablishment,
           pessoa: selection.cdPessoaFisica,
+          ...(isDoctorRequest ? { cdMedico } : {}),
           convenio: selection.cdConvenio,
           categoria: selection.cdCategoria,
           condicaoPagamento: 1,
