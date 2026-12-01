@@ -19,9 +19,10 @@ import type {
   RequestStatus,
   TimelineEvent,
 } from "@/data/mock";
-import type {
-  NewSurgicalAppointmentInput,
-  SurgicalAppointment,
+import {
+  normalizeSurgicalDetails,
+  type NewSurgicalAppointmentInput,
+  type SurgicalAppointment,
 } from "@/data/surgical-appointments";
 
 export interface InstitutionSettings {
@@ -207,7 +208,7 @@ const supabaseRepository = {
       desiredDate: row.desired_date,
       status: row.status,
       createdAt: row.created_at,
-      dados: (row.dados ?? null) as SurgicalAppointment["dados"],
+      dados: normalizeSurgicalDetails(row.dados),
     }));
   },
 

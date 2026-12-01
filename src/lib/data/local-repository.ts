@@ -1,9 +1,10 @@
 import type { ConsultationRequest, Doctor, PortalUser, TimelineEvent } from "@/data/mock";
 import type { DoctorFeesInput, InstitutionSettings, NewRequestInput, TasyUserOptions } from "./repository";
 import { localAuth, portalCall } from "./local-api";
-import type {
-  NewSurgicalAppointmentInput,
-  SurgicalAppointment,
+import {
+  normalizeSurgicalDetails,
+  type NewSurgicalAppointmentInput,
+  type SurgicalAppointment,
 } from "@/data/surgical-appointments";
 
 export const localRepository = {
@@ -65,7 +66,10 @@ export const localRepository = {
     ),
   getSettings: () => portalCall<InstitutionSettings>("getSettings"),
   saveSettings: (input: InstitutionSettings) => portalCall<void>("saveSettings", input),
-  listSurgicalAppointments: () => portalCall<SurgicalAppointment[]>("listSurgicalAppointments"),
+  listSurgicalAppointments: async () => {
+    const rows = await portalCall<SurgicalAppointment[]>("listSurgicalAppointments");
+    return rows.map((row) => ({ ...row, dados: normalizeSurgicalDetails(row.dados) }));
+  },
   createSurgicalAppointment: (input: NewSurgicalAppointmentInput) =>
     portalCall<string>("createSurgicalAppointment", input),
   cancelSurgicalAppointment: (id: string) =>
