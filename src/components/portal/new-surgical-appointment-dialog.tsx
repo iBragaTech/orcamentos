@@ -29,6 +29,7 @@ import { TasySurgicalInsuranceSelect } from "./tasy-surgical-insurance-select";
 import { RequiredMark } from "./item-quantity";
 import { useCreateSurgicalAppointment } from "@/lib/data/hooks";
 import { useSession } from "@/lib/auth/session";
+import { openSurgicalRequestDocument } from "@/lib/surgical-request-document";
 import { useDoctorBlockTime } from "@/lib/data/use-doctor-block-time";
 import { isValidCpf } from "@/lib/data/tasy";
 import { getTasyClient } from "@/lib/data/tasy-supabase";
@@ -327,7 +328,23 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
         desiredDate,
         dados,
       });
-      toast.success("Solicitação de procedimento cirúrgico criada.");
+      const documento = {
+        patientName: form.patientName.trim(),
+        patientCpf: cpf,
+        doctorName: user?.nome ?? "",
+        desiredDate,
+        dados,
+      };
+      toast.success("Solicitação de procedimento cirúrgico criada.", {
+        duration: 15000,
+        action: {
+          label: "Gerar PDF",
+          onClick: () => {
+            if (!openSurgicalRequestDocument(documento))
+              toast.error("Permita pop-ups para abrir o documento.");
+          },
+        },
+      });
       setForm(initialForm);
       setPatientSelected(false);
       allergyLookupRevision.current++;
