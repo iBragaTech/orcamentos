@@ -137,6 +137,13 @@ export function createTasyClient(options: {
       executeOperation<PessoaFisicaTasy>("pessoas-fisicas.consultar", { cdPessoaFisica }),
     buscarPessoaFisicaPorCpf: (nrCpf: string) =>
       executeOperation<PessoaFisicaTasy>("pessoas-fisicas.buscar-cpf", { nrCpf }),
+    buscarPessoaFisicaPorProntuario: (nrProntuario: string) =>
+      executeOperation<PessoaFisicaTasy[]>("pessoas-fisicas.buscar-cpf", { nrProntuario }),
+    buscarPessoaFisicaPorNomeNascimento: (nmPessoaFisica: string, dtNascimento: string) =>
+      executeOperation<PessoaFisicaTasy[]>("pessoas-fisicas.buscar-cpf", {
+        nmPessoaFisica,
+        dtNascimento,
+      }),
     salvarPessoaFisica: (input: SalvarPessoaFisicaTasy) =>
       executeOperation<{ cdPessoaFisica: string; acao: "inserido" | "alterado" }>(
         "pessoas-fisicas.salvar",

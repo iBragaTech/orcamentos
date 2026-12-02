@@ -374,6 +374,7 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
             <SectionTitle>Paciente</SectionTitle>
             {open && (
               <TasyPatientSearch
+                surgicalSearch
                 onNotFound={(cpf) => {
                   allergyLookupRevision.current++;
                   cidLookupRevision.current++;

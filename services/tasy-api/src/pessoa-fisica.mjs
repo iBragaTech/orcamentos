@@ -119,10 +119,53 @@ export function pessoaFisicaOperations({ directDmlEnabled }) {
     }),
     "pessoas-fisicas.buscar-cpf": {
       kind: "read",
-      schema: z.object({ nrCpf: cpf }).strict(),
+      schema: z.union([
+        z.object({ nrCpf: cpf }).strict(),
+        z.object({ nrProntuario: z.string().regex(/^\d{1,15}$/) }).strict(),
+        z
+          .object({ nmPessoaFisica: z.string().trim().min(3).max(60), dtNascimento: birthDate })
+          .strict(),
+      ]),
       authorize: ({ principal }) =>
         principal.allPessoaFisica === true || principal.pessoaFisicaIds?.length > 0,
       execute: async ({ connection, input, principal }) => {
+        // Preserve the existing operation permission and record scope for every search mode.
+        if (!("nrCpf" in input)) {
+          const binds = { ...input };
+          let predicate = "nr_prontuario = :nrProntuario";
+          if ("nmPessoaFisica" in input) {
+            binds.nmPessoaFisica = `%${input.nmPessoaFisica.replace(/[\\%_]/g, "\\$&")}%`;
+            predicate =
+              "UPPER(nm_pessoa_fisica) LIKE UPPER(:nmPessoaFisica) ESCAPE '\\' AND dt_nascimento >= TO_DATE(:dtNascimento, 'FXYYYY-MM-DD') AND dt_nascimento < TO_DATE(:dtNascimento, 'FXYYYY-MM-DD') + 1";
+          }
+          if (principal.allPessoaFisica !== true) {
+            const ids = principal.pessoaFisicaIds ?? [];
+            if (!ids.length)
+              throw new ApiError(404, "NOT_FOUND", "Paciente não encontrado no escopo autorizado.");
+            const placeholders = ids.map((id, index) => {
+              binds[`scope${index}`] = id;
+              return `:scope${index}`;
+            });
+            predicate += ` AND cd_pessoa_fisica IN (${placeholders.join(",")})`;
+          }
+          const result = await connection.execute(
+            `${selectPersonWithEmail.replace("cd_pessoa_fisica = :cdPessoaFisica", predicate)} AND ROWNUM <= 21`,
+            binds,
+            { maxRows: 21 },
+          );
+          const rows = (result.rows ?? []).filter((row) =>
+            canAccess(principal, row.cdPessoaFisica),
+          );
+          if (!rows.length)
+            throw new ApiError(404, "NOT_FOUND", "Paciente não encontrado no escopo autorizado.");
+          if (rows.length > 20)
+            throw new ApiError(
+              409,
+              "TOO_MANY_RESULTS",
+              "Há muitos pacientes encontrados. Informe um nome mais completo.",
+            );
+          return rows;
+        }
         const result = await connection.execute(
           selectPersonWithEmail.replace(
             "cd_pessoa_fisica = :cdPessoaFisica",
@@ -176,7 +219,7 @@ export function pessoaFisicaOperations({ directDmlEnabled }) {
         if (result.rows.length !== 1)
           throw new ApiError(409, "AMBIGUOUS_RECORD", "Código de pessoa física não é único.");
         const value = result.rows[0].alergias;
-        return { alergias: typeof value === "string" ? value.trim() : value ?? "" };
+        return { alergias: typeof value === "string" ? value.trim() : (value ?? "") };
       },
     },
     "pessoas-fisicas.consultar-cids": {

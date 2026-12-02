@@ -37,3 +37,76 @@ test("CPF search never returns inaccessible records and rejects duplicates", asy
     (error) => error.code === "AMBIGUOUS_RECORD",
   );
 });
+
+test("name search requires both name and valid birth date and uses bound criteria", async () => {
+  assert.equal(operation.schema.safeParse({ nmPessoaFisica: "Maria" }).success, false);
+  assert.equal(
+    operation.schema.safeParse({ nmPessoaFisica: "Maria", dtNascimento: "1990-02-30" }).success,
+    false,
+  );
+  const input = operation.schema.parse({ nmPessoaFisica: "Maria", dtNascimento: "1990-02-10" });
+  const result = await operation.execute({
+    input,
+    principal,
+    connection: {
+      execute: async (sql, binds, options) => {
+        assert.match(sql, /UPPER\(nm_pessoa_fisica\) LIKE UPPER\(:nmPessoaFisica\)/);
+        assert.match(sql, /dt_nascimento >= TO_DATE\(:dtNascimento/);
+        assert.match(sql, /cd_pessoa_fisica IN \(:scope0\)/);
+        assert.equal(binds.nmPessoaFisica, "%Maria%");
+        assert.equal(binds.dtNascimento, "1990-02-10");
+        assert.equal(binds.scope0, "123");
+        assert.equal(options.maxRows, 21);
+        return { rows: [person] };
+      },
+    },
+  });
+  assert.deepEqual(result, [person]);
+});
+
+test("medical-record search binds the medical-record number, not the person code or CPF", async () => {
+  const input = operation.schema.parse({ nrProntuario: "45678" });
+  assert.equal(operation.schema.safeParse({ nrProntuario: "abc" }).success, false);
+  const result = await operation.execute({
+    input,
+    principal,
+    connection: {
+      execute: async (sql, binds) => {
+        assert.match(sql, /nr_prontuario = :nrProntuario/);
+        assert.equal(binds.nrProntuario, "45678");
+        return { rows: [person] };
+      },
+    },
+  });
+  assert.deepEqual(result, [person]);
+});
+
+test("new search modes deny out-of-scope patients and empty scopes", async () => {
+  for (const input of [
+    { nrProntuario: "45678" },
+    { nmPessoaFisica: "Maria", dtNascimento: "1990-02-10" },
+  ]) {
+    await assert.rejects(
+      operation.execute({
+        input,
+        principal,
+        connection: {
+          execute: async () => ({ rows: [{ ...person, cdPessoaFisica: "999" }] }),
+        },
+      }),
+      (error) => error.code === "NOT_FOUND",
+    );
+    await assert.rejects(
+      operation.execute({
+        input,
+        principal: {},
+        connection: {
+          execute: async () => {
+            throw new Error("Should not query");
+          },
+        },
+      }),
+      (error) => error.code === "NOT_FOUND",
+    );
+  }
+});
