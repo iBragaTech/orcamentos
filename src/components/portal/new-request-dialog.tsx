@@ -128,11 +128,7 @@ export function NewRequestDialog({
       toast.error("Informe um CPF válido com 11 dígitos.");
       return;
     }
-    if (!form.email.trim()) {
-      toast.error("Informe o e-mail do paciente.");
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       toast.error("Informe um e-mail válido.");
       return;
     }
@@ -201,7 +197,7 @@ export function NewRequestDialog({
 
     const observacoes = isMedico
       ? [
-          `E-mail: ${form.email.trim()}`,
+          form.email.trim() && `E-mail: ${form.email.trim()}`,
           convenioTexto,
           categoriaTexto,
           principalTexto && `Procedimento principal: ${principalTexto}`,
@@ -212,7 +208,7 @@ export function NewRequestDialog({
           .filter(Boolean)
           .join("\n")
       : [
-          `E-mail: ${form.email.trim()}`,
+          form.email.trim() && `E-mail: ${form.email.trim()}`,
           convenioTexto,
           categoriaTexto,
           principalTexto && `Procedimento principal: ${principalTexto}`,
@@ -248,7 +244,9 @@ export function NewRequestDialog({
         toast.success(`Pessoa cadastrada no Tasy com código ${tasyPatientCode}.`);
       }
       const createdId = await create.mutateAsync({
-        ...(localAuthEnabled ? { requestKey, email: form.email.trim() } : {}),
+        ...(localAuthEnabled
+          ? { requestKey, ...(form.email.trim() ? { email: form.email.trim() } : {}) }
+          : {}),
         nome: form.nome.trim(),
         nascimento: form.nascimento,
         cpf: form.cpf.trim(),
@@ -515,10 +513,7 @@ export function NewRequestDialog({
                 )}
               </div>
               <div className="grid grid-rows-[20px_auto_auto] gap-2">
-                <Label htmlFor="email">
-                  E-mail
-                  <RequiredMark />
-                </Label>
+                <Label htmlFor="email">E-mail</Label>
                 <Input
                   id="email"
                   type="email"
