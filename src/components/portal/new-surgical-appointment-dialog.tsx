@@ -46,9 +46,7 @@ import {
   lateralidadeOptions,
   movimentoPacienteOptions,
   origemPacienteOptions,
-  porteCirurgiaOptions,
   regimeInternacaoOptions,
-  tipoCirurgiaOptions,
 } from "@/data/surgical-request-catalogs";
 
 type FormState = SurgicalRequestDetails & { patientName: string; patientCpf: string };
@@ -291,10 +289,7 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
     const durationMinutes = toInt(blockTime.value);
     if (!durationMinutes || durationMinutes < 1)
       return void toast.error("Informe a duração prevista em minutos.");
-    if (!form.porte) return void toast.error("Informe o porte da cirurgia.");
     if (!form.anestesia) return void toast.error("Informe a anestesia.");
-    if (form.numAuxiliares === null)
-      return void toast.error("Informe o número de auxiliares.");
     if (!form.jeovaResposta)
       return void toast.error("Informe se o paciente é Testemunha de Jeová.");
     if (!form.transfusaoResposta)
@@ -583,7 +578,7 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                 multiple
               />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
                 label={<span>Lateralidade <RequiredMark /></span>}
                 id="cirurgia-lateralidade"
@@ -597,14 +592,6 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                 value={form.regimeInternacao}
                 onChange={(value) => setD("regimeInternacao", value)}
                 options={regimeInternacaoOptions}
-              />
-              <SelectField
-                label="Tipo"
-                id="cirurgia-tipo"
-                value={form.tipo}
-                onChange={(value) => setD("tipo", value)}
-                options={tipoCirurgiaOptions}
-                placeholder="Selecione…"
               />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -656,14 +643,7 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                 {blockTime.warning && <p role="alert" className="text-sm text-amber-700">{blockTime.warning}</p>}
               </Field>
             </div>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <SelectField
-                label={<span>Porte da cirurgia <RequiredMark /></span>}
-                id="cirurgia-porte"
-                value={form.porte}
-                onChange={(value) => setD("porte", value)}
-                options={porteCirurgiaOptions}
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
                 label={<span>Anestesia <RequiredMark /></span>}
                 id="cirurgia-anestesia"
@@ -671,15 +651,6 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                 onChange={(value) => setD("anestesia", value)}
                 options={anestesiaOptions}
               />
-              <Field label={<span>Nº de auxiliares <RequiredMark /></span>}>
-                <Input
-                  type="number"
-                  min={0}
-                  inputMode="numeric"
-                  value={form.numAuxiliares ?? ""}
-                  onChange={(event) => setD("numAuxiliares", toInt(event.target.value))}
-                />
-              </Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <YesNoField
