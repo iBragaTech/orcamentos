@@ -1,3 +1,4 @@
+import { requestScope } from "./request-scope.mjs";
 import { z } from "zod";
 import { ApiError } from "../errors.mjs";
 import { buildBudgetMail } from "../budget-mail.mjs";
@@ -46,7 +47,7 @@ export function createEmailService({
       await db.query(
         `SELECT * FROM portal.requests WHERE id=$1
       AND COALESCE(data->>'excluido','false') <> 'true'
-      AND ($2 <> 'Médico' OR created_by=$3 OR assigned_to=$3)`,
+      AND ${requestScope("$2", "$3")}`,
         [id, user.perfil, user.id],
       )
     ).rows[0];
@@ -71,8 +72,9 @@ export function createEmailService({
     enqueueDoctorReady: async (tx, id) => {
       const row = (
         await tx.query(
-          `SELECT r.id,r.numero,r.created_at,r.data,r.created_by,u.nome AS "doctorName",
-            u.email,u.perfil FROM portal.requests r JOIN portal.users u ON u.id=r.created_by
+          `SELECT r.id,r.numero,r.created_at,r.data,u.id AS created_by,u.nome AS "doctorName",
+            u.email,u.perfil FROM portal.requests r JOIN portal.users c ON c.id=r.created_by
+            JOIN portal.users u ON u.id=CASE WHEN c.perfil='Secretária' THEN r.assigned_to ELSE r.created_by END
           WHERE r.id=$1`,
           [id],
         )

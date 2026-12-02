@@ -10,3 +10,6 @@
 <!-- LOVABLE:END -->
 
 - Portal data tables (orçamentos, pacientes, médicos, eventos, usuários, configurações) have no direct client access; the browser calls `portal_*` SECURITY DEFINER RPCs with the session token from `iniciar_sessao`, which validate the token and role server-side. Why: the app uses its own login, not Supabase Auth, so RLS cannot identify the caller.
+- Every role or visibility rule must be implemented in both backends: the Lovable Cloud `portal_*` RPCs and the hospital install in `services/tasy-api/src/portal` (selected by `VITE_PORTAL_AUTH_MODE=local`). Why: the hospital runs the local backend, the preview runs Cloud, and they do not share code.
+- Request visibility in the local backend goes through `requestScope` in `services/tasy-api/src/portal/request-scope.mjs`; never inline a per-role filter on `portal.requests`. Why: export, e-mail and operations queries must scope Médico and Secretária identically.
+- Secretária is denied by default: Cloud RPCs check `portal_pode_ver_orcamento`, and the local dispatcher only runs operations listed in `secretaryOperations`. Why: new operations must not become reachable by that role by accident.

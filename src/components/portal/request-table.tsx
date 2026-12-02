@@ -27,7 +27,7 @@ export function RequestTable({
   manage?: boolean;
 }) {
   const { user } = useSession();
-  const isMedico = user?.perfil === "Médico";
+  const isMedico = user?.perfil === "Médico" || user?.perfil === "Secretária";
 
   return (
     <>

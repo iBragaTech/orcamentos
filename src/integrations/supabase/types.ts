@@ -216,6 +216,39 @@ export type Database = {
         }
         Relationships: []
       }
+      portal_secretary_doctors: {
+        Row: {
+          created_at: string
+          doctor_id: string
+          secretary_id: string
+        }
+        Insert: {
+          created_at?: string
+          doctor_id: string
+          secretary_id: string
+        }
+        Update: {
+          created_at?: string
+          doctor_id?: string
+          secretary_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portal_secretary_doctors_doctor_id_fkey"
+            columns: ["doctor_id"]
+            isOneToOne: false
+            referencedRelation: "portal_users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "portal_secretary_doctors_secretary_id_fkey"
+            columns: ["secretary_id"]
+            isOneToOne: false
+            referencedRelation: "portal_users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       portal_sessions: {
         Row: {
           created_at: string
@@ -452,9 +485,31 @@ export type Database = {
           status: string
         }[]
       }
+      portal_ativar_usuario: {
+        Args: { p_id: string; p_token: string }
+        Returns: undefined
+      }
+      portal_atualizar_usuario: {
+        Args: {
+          p_email: string
+          p_id: string
+          p_nome: string
+          p_perfil: Database["public"]["Enums"]["user_profile"]
+          p_token: string
+        }
+        Returns: undefined
+      }
       portal_criar_orcamento: {
         Args: { p_dados: Json; p_token: string }
         Returns: string
+      }
+      portal_definir_medicos_secretaria: {
+        Args: { p_medicos: string[]; p_token: string; p_user_id: string }
+        Returns: undefined
+      }
+      portal_excluir_usuario: {
+        Args: { p_id: string; p_token: string }
+        Returns: undefined
       }
       portal_inativar_orcamento: {
         Args: { p_id: string; p_motivo: string; p_token: string }
@@ -490,6 +545,13 @@ export type Database = {
           ultimo_acesso: string
         }[]
       }
+      portal_listar_vinculos_secretarias: {
+        Args: { p_token: string }
+        Returns: {
+          doctor_id: string
+          secretary_id: string
+        }[]
+      }
       portal_obter_configuracoes: {
         Args: { p_token: string }
         Returns: {
@@ -509,6 +571,14 @@ export type Database = {
           r: Database["public"]["Tables"]["consultation_requests"]["Row"]
         }
         Returns: Json
+      }
+      portal_pode_ver_orcamento: {
+        Args: {
+          p_doctor: string
+          p_perfil: Database["public"]["Enums"]["user_profile"]
+          p_uid: string
+        }
+        Returns: boolean
       }
       portal_salvar_configuracoes: {
         Args: {
@@ -555,7 +625,12 @@ export type Database = {
         | "aguardando_comercial"
         | "concluido"
         | "inativo"
-      user_profile: "administrador" | "comercial" | "medico" | "gerais"
+      user_profile:
+        | "administrador"
+        | "comercial"
+        | "medico"
+        | "gerais"
+        | "secretaria"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -691,7 +766,13 @@ export const Constants = {
         "concluido",
         "inativo",
       ],
-      user_profile: ["administrador", "comercial", "medico", "gerais"],
+      user_profile: [
+        "administrador",
+        "comercial",
+        "medico",
+        "gerais",
+        "secretaria",
+      ],
     },
   },
 } as const

@@ -94,8 +94,11 @@ export function NewRequestDialog({
   const [medicoUserId, setMedicoUserId] = useState("");
   const create = useCreateRequest();
   const { user } = useSession();
-  const origem = user?.perfil === "Médico" ? "medico" : origemProp;
+  // A secretária preenche o formulário do médico em nome de um dos médicos atribuídos a ela.
+  const isSecretaria = user?.perfil === "Secretária";
+  const origem = user?.perfil === "Médico" || isSecretaria ? "medico" : origemProp;
   const isMedico = origem === "medico";
+  const escolheMedico = !isMedico || isSecretaria;
   const { data: medicos = [], isLoading: medicosLoading } = useDoctors();
   const diariaCtiAtiva = ctiOpcao !== "nao";
   const patientFieldsEditable = patientNotFound;
@@ -113,7 +116,7 @@ export function NewRequestDialog({
       toast.info("Aguarde a consulta do tempo médio do médico.");
       return;
     }
-    if (!isMedico && !medicoUserId) {
+    if (escolheMedico && !medicoUserId) {
       toast.error("Selecione o médico solicitante.");
       return;
     }
@@ -256,7 +259,7 @@ export function NewRequestDialog({
         especialidade: principalTexto,
         observacoes,
         origem,
-        ...(!isMedico ? { medicoUserId } : {}),
+        ...(escolheMedico ? { medicoUserId } : {}),
         ...(tasyPatientCode &&
         catalogContext.cdConvenio &&
         catalogContext.cdCategoria &&
@@ -371,7 +374,7 @@ export function NewRequestDialog({
         </DialogHeader>
 
         <div className="grid gap-6">
-          {!isMedico && (
+          {escolheMedico && (
             <section className="grid gap-4">
               <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                 Médico solicitante
@@ -389,7 +392,9 @@ export function NewRequestDialog({
                           ? "Carregando médicos..."
                           : medicos.length
                             ? "Selecione o médico"
-                            : "Nenhum médico cadastrado"
+                            : isSecretaria
+                              ? "Nenhum médico atribuído a você"
+                              : "Nenhum médico cadastrado"
                       }
                     />
                   </SelectTrigger>

@@ -150,7 +150,7 @@ function buildNotifications(
       }));
   }
 
-  if (perfil === "Gerais") return [];
+  if (perfil === "Gerais" || perfil === "Secretária") return [];
 
   // Administrador e Comercial
   return requests

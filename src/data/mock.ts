@@ -465,7 +465,9 @@ export interface PortalUser {
   id: string;
   nome: string;
   email: string;
-  perfil: "Administrador" | "Comercial" | "Médico" | "Custos" | "Gerais";
+  perfil: "Administrador" | "Comercial" | "Médico" | "Custos" | "Gerais" | "Secretária";
+  // Médicos atribuídos (somente perfil Secretária).
+  medicoIds?: string[];
   authSource?: "portal" | "ad";
   portalAccessReady?: boolean;
   adLogin?: string | null;

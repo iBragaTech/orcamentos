@@ -45,7 +45,8 @@ export const Route = createFileRoute("/orcamentos/")({
 function OrcamentosPage() {
   const { data: requests = [] } = useRequests();
   const { user } = useSession();
-  const isMedico = user?.perfil === "Médico";
+  const isSecretaria = user?.perfil === "Secretária";
+  const isMedico = user?.perfil === "Médico" || isSecretaria;
   const [filters, setFilters] = useState<Filters>({
     busca: "",
     status: "todos",
@@ -84,10 +85,12 @@ function OrcamentosPage() {
   return (
     <AppShell>
       <PageHeader
-        title={isMedico ? "Meus orçamentos" : "Orçamentos"}
+        title={isSecretaria ? "Orçamentos dos meus médicos" : isMedico ? "Meus orçamentos" : "Orçamentos"}
         description={
           user?.needsPortalApproval
             ? "Visualização de orçamentos no primeiro acesso."
+            : isSecretaria
+            ? "Crie orçamentos em nome dos médicos atribuídos a você e acompanhe o andamento."
             : isMedico
             ? "Crie orçamentos e acompanhe a cotação, a aprovação e seu histórico."
             : "Todos os orçamentos registrados no portal, do pedido inicial ao valor consolidado."

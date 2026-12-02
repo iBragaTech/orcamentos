@@ -151,7 +151,8 @@ export function useCreateUser() {
     mutationFn: (input: {
       nome: string;
       email: string;
-      perfil: "Administrador" | "Comercial" | "Médico" | "Custos" | "Gerais";
+      perfil: "Administrador" | "Comercial" | "Médico" | "Custos" | "Gerais" | "Secretária";
+      medicoIds?: string[];
       authSource?: "portal" | "ad";
       adLogin?: string;
       senha?: string;
@@ -161,7 +162,10 @@ export function useCreateUser() {
       consultarTodosPacientes?: boolean;
       cadastrarPacientes?: boolean;
     }) => repository.createUser(input),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["portal_users"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["portal_users"] });
+      void qc.invalidateQueries({ queryKey: ["doctors"] });
+    },
   });
 }
 
@@ -172,11 +176,15 @@ export function useUpdateUser() {
       id: string;
       nome: string;
       email: string;
-      perfil: "Administrador" | "Comercial" | "Médico" | "Custos" | "Gerais";
+      perfil: "Administrador" | "Comercial" | "Médico" | "Custos" | "Gerais" | "Secretária";
+      medicoIds?: string[];
       authSource?: "ad";
       adLogin?: string;
     }) => repository.updateUser(input),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["portal_users"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["portal_users"] });
+      void qc.invalidateQueries({ queryKey: ["doctors"] });
+    },
   });
 }
 
