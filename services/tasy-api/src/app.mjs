@@ -38,6 +38,7 @@ export async function createApp({ authenticate, execute, portalOrigin, logger = 
     app.log.warn(
       {
         requestId: request.id,
+        path: request.routeOptions?.url ?? request.url,
         operation: request.params?.operation,
         status,
         code,
@@ -47,6 +48,10 @@ export async function createApp({ authenticate, execute, portalOrigin, logger = 
               causeName: error.name,
               causeCode: typeof error.code === "string" ? error.code : undefined,
               constraint: typeof error.constraint === "string" ? error.constraint : undefined,
+              causeMessage:
+                typeof error.message === "string"
+                  ? error.message.replace(/[\r\n]+/g, " ").slice(0, 240)
+                  : undefined,
             }),
       },
       "request_rejected",
