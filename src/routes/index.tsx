@@ -34,6 +34,8 @@ export const Route = createFileRoute("/")({
         property: "og:description",
         content: "Acompanhe solicitações, honorários e orçamentos em um único portal hospitalar.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Dashboard,

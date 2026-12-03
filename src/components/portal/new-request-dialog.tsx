@@ -83,6 +83,7 @@ export function NewRequestDialog({
   const [opme, setOpme] = useState<TasyOpmeItem[]>([]);
   const [materiais, setMateriais] = useState<TasyMaterialItem[]>([]);
   const [procedimento, setProcedimento] = useState<TasyProcedureItem[]>([]);
+  const [somenteOpme, setSomenteOpme] = useState(false);
   const [adicionais, setAdicionais] = useState<TasyProcedureItem[]>([]);
   const [catalogContext, setCatalogContext] = useState({ cdConvenio: "", cdCategoria: "" });
   const [ctiOpcao, setCtiOpcao] = useState<"possui" | "reserva" | "nao">("nao");
@@ -144,11 +145,15 @@ export function NewRequestDialog({
       return;
     }
 
+    if (!somenteOpme && !procedimento.length) {
+      toast.error("Selecione o procedimento principal.");
+      return;
+    }
     if (
       localAuthEnabled &&
       (!catalogContext.cdConvenio ||
         !catalogContext.cdCategoria ||
-        !procedimento.length ||
+        (!somenteOpme && !procedimento.length) ||
         (!patientCode && !patientNotFound))
     ) {
       toast.error(
@@ -197,6 +202,7 @@ export function NewRequestDialog({
           form.email.trim() && `E-mail: ${form.email.trim()}`,
           convenioTexto,
           categoriaTexto,
+          somenteOpme && "Somente OPME: Sim",
           principalTexto && `Procedimento principal: ${principalTexto}`,
           adicionaisTexto && `Procedimentos adicionais: ${adicionaisTexto}`,
           `CTI: ${ctiOpcao === "possui" ? "Possui CTI" : ctiOpcao === "reserva" ? "Reserva" : "Não"}`,
@@ -208,6 +214,7 @@ export function NewRequestDialog({
           form.email.trim() && `E-mail: ${form.email.trim()}`,
           convenioTexto,
           categoriaTexto,
+          somenteOpme && "Somente OPME: Sim",
           principalTexto && `Procedimento principal: ${principalTexto}`,
           adicionaisTexto && `Procedimentos adicionais: ${adicionaisTexto}`,
           form.acomodacao &&
@@ -258,9 +265,10 @@ export function NewRequestDialog({
         ...(tasyPatientCode &&
         catalogContext.cdConvenio &&
         catalogContext.cdCategoria &&
-        procedimento.length
+        (somenteOpme || procedimento.length)
           ? {
               tasy: {
+                somenteOpme,
                 cdPessoaFisica: tasyPatientCode,
                 ...catalogContext,
                 convenioNome: form.convenio,
@@ -321,6 +329,7 @@ export function NewRequestDialog({
       setOpme([]);
       setMateriais([]);
       setProcedimento([]);
+      setSomenteOpme(false);
       setAdicionais([]);
       setSangue([]);
       setMultidisciplinar([]);
@@ -344,6 +353,7 @@ export function NewRequestDialog({
           setPatientNotFound(false);
           setCatalogContext({ cdConvenio: "", cdCategoria: "" });
           setProcedimento([]);
+          setSomenteOpme(false);
           setAdicionais([]);
           setMateriais([]);
           setOpme([]);
@@ -545,10 +555,20 @@ export function NewRequestDialog({
                 />
               )}
               <div className="grid gap-2 sm:col-span-2">
-                <Label>
-                  Procedimento principal
-                  <RequiredMark />
-                </Label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label>
+                    Procedimento principal
+                    {!somenteOpme && <RequiredMark />}
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="somente-opme"
+                      checked={somenteOpme}
+                      onCheckedChange={(checked) => setSomenteOpme(checked === true)}
+                    />
+                    <Label htmlFor="somente-opme" className="font-normal">Somente OPME</Label>
+                  </div>
+                </div>
                 <TasyProcedureSelect
                   key={`principal:${catalogContext.cdConvenio}:${catalogContext.cdCategoria}`}
                   {...catalogContext}

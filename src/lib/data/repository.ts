@@ -114,6 +114,7 @@ function mapRequest(row: any): ConsultationRequest {
 export interface NewRequestInput {
   requestKey?: string;
   tasy?: {
+    somenteOpme?: boolean;
     cdPessoaFisica: string;
     cdConvenio: string;
     convenioNome?: string;

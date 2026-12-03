@@ -29,6 +29,7 @@ async function calculateBudget(c, id, principal, primary) {
       orcamento: Number(id),
     },
   );
+  if (primary == null) return;
   const result = await c.execute(
     `SELECT vl_procedimento AS "vlProcedimento"
      FROM TASY.orcamento_paciente_proc
@@ -124,6 +125,8 @@ export function createBudgetExporter({ pool, enabled = false, audit = () => {} }
         "Honorário médico inválido para envio ao Tasy.",
       );
     const medicalFee = fee === null ? null : Math.round(fee * 100) / 100;
+    if (!selection.procedimentos.length && medicalFee !== null && medicalFee > 0)
+      throw new ApiError(400, "MISSING_FEE_PROCEDURE", "O envio de honorários ao Tasy exige um procedimento. O orçamento somente OPME permanece salvo no portal.");
     if (!principal.allPessoaFisica && !principal.pessoaFisicaIds.includes(selection.cdPessoaFisica))
       throw new ApiError(403, "FORBIDDEN", "Paciente fora do escopo autorizado.");
     const hash = createHash("sha256").update(canonicalJson(snapshot)).digest("hex");
@@ -186,22 +189,23 @@ export function createBudgetExporter({ pool, enabled = false, audit = () => {} }
         );
         await c.rollback();
         if (!logged.rows?.length) {
-          const primaryRow = (
+          const primaryProcedure = selection.procedimentos[0];
+          const primaryRow = primaryProcedure ? (
             await c.execute(
               `SELECT nr_sequencia AS "id" FROM TASY.orcamento_paciente_proc
                WHERE nr_sequencia_orcamento=:id AND cd_procedimento=:codigo
                  AND ie_origem_proced=:origem AND nr_seq_proc_princ IS NULL`,
               {
                 id: previous.id,
-                codigo: selection.procedimentos[0].codigo,
-                origem: selection.procedimentos[0].origem,
+                codigo: primaryProcedure.codigo,
+                origem: primaryProcedure.origem,
               },
             )
-          ).rows?.[0];
-          if (!primaryRow?.id)
+          ).rows?.[0] : null;
+          if (primaryProcedure && !primaryRow?.id)
             throw new ApiError(409, "EXPORT_CONFLICT", "Envio anterior requer conferência no Tasy.");
           committing = true;
-          await calculateBudget(c, previous.id, principal, primaryRow.id);
+          await calculateBudget(c, previous.id, principal, primaryRow?.id ?? null);
           await recordExportHistory(c, {
             snapshot,
             principal,
@@ -362,7 +366,7 @@ export function createBudgetExporter({ pool, enabled = false, audit = () => {} }
             codigo: item.codigo,
             quantidade: item.quantidade,
             usuario: principal.tasyUsername,
-            principal: primary,
+            principal: primary ?? null,
           },
         );
       }
@@ -372,7 +376,7 @@ export function createBudgetExporter({ pool, enabled = false, audit = () => {} }
       );
       committing = true;
       await calculateBudget(c, id, principal, primary);
-      if (medicalFee !== null) {
+      if (primary != null && medicalFee !== null) {
         const saved = await c.execute(
           `SELECT vl_medico AS "vlMedico" FROM TASY.orcamento_paciente_proc
            WHERE nr_sequencia=:itemId AND nr_sequencia_orcamento=:id`,

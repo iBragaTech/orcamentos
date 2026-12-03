@@ -8,13 +8,14 @@ export const tasySelection = z
     convenioNome: z.string().trim().max(200).optional(),
     cdCategoria: z.string().min(1).max(10),
     categoriaNome: z.string().trim().max(200).optional(),
+    somenteOpme: z.boolean().default(false),
     procedimentos: z
       .array(z.object({ codigo: code, origem: code, quantidade: quantity }).strict())
-      .min(1)
       .max(50),
     materiais: z.array(z.object({ codigo: code, quantidade: quantity }).strict()).max(100),
   })
   .strict()
+  .refine((v) => v.somenteOpme || v.procedimentos.length > 0, "Selecione o procedimento principal.")
   .refine(
     (v) =>
       new Set(v.procedimentos.map((p) => `${p.codigo}:${p.origem}`)).size ===

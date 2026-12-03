@@ -12,6 +12,15 @@ const selection = {
     { codigo: "53304", quantidade: 2 },
   ],
 };
+test("OPME-only selection permits no primary procedure", () => {
+  const parsed = tasySelection.safeParse({ ...selection, somenteOpme: true, procedimentos: [] });
+  assert.equal(parsed.success, true);
+  if (parsed.success) assert.deepEqual(parsed.data.procedimentos, []);
+});
+test("a primary procedure remains required when OPME-only is not selected", () => {
+  assert.equal(tasySelection.safeParse({ ...selection, procedimentos: [] }).success, false);
+  assert.equal(tasySelection.safeParse({ ...selection, somenteOpme: false, procedimentos: [] }).success, false);
+});
 test("quantity requires positive integers, defaults old selections to one", () => {
   for (const quantidade of [null, 0, -1, 1.5, "2", 10001]) {
     assert.equal(

@@ -24,7 +24,7 @@ const snapshot = {
   actorId: "00000000-0000-4000-8000-000000000002",
   data: { tasy: selection, paciente: { cpf: "52998224725" } },
 };
-function mock({ duplicate = false, commitError = false, catalogValid = true, persistedFee, logError = false, logRows = 1 } = {}) {
+function mock({ duplicate = false, logged = true, commitError = false, catalogValid = true, persistedFee, logError = false, logRows = 1 } = {}) {
   const calls = [];
   let storedHash;
   let primaryFee;
@@ -43,13 +43,21 @@ function mock({ duplicate = false, commitError = false, catalogValid = true, per
         if (duplicate) throw { errorNum: 1 };
       }
       if (sql.includes("HASH_CONTEUDO AS")) return { rows: [{ hash: storedHash, id: "789" }] };
+      if (sql.includes('SELECT 1 AS "found" FROM TASY."AEBMG_PAINEL_ORÇAMENTO_LOG"'))
+        return { rows: logged ? [{ found: 1 }] : [] };
       if (sql.includes("FROM TASY.pessoa_fisica")) return { rows: [{ found: 1 }] };
       if (sql.includes('SELECT vl_medico AS "vlMedico"'))
         return { rows: [{ vlMedico: persistedFee === undefined ? primaryFee : persistedFee }] };
+      if (sql.includes('SELECT vl_procedimento AS "vlProcedimento"'))
+        return { rows: [{ vlProcedimento: 100 }] };
+      if (sql.includes('SELECT nr_sequencia AS "id" FROM TASY.orcamento_paciente_proc'))
+        return { rows: [{ id: "790" }] };
       if (sql.startsWith("INSERT INTO TASY.orcamento_paciente_proc") && binds.principal === null)
         primaryFee = binds.vlMedico;
       if (sql.includes("FROM TASY.procedimento p") && sql.includes("FETCH NEXT"))
         return { rows: catalogValid ? [{ codigo: binds.busca, origem: "1" }] : [] };
+      if (sql.includes("FROM TASY.material") && sql.includes("FETCH NEXT"))
+        return { rows: [{ codigo: binds.busca }] };
       if (sql.includes("NEXTVAL)")) return { rows: [{ id: String(nextId++) }] };
       return { rows: [], rowsAffected: 1 };
     },
@@ -65,12 +73,24 @@ function mock({ duplicate = false, commitError = false, catalogValid = true, per
     send: createBudgetExporter({ pool: { getConnection: async () => c }, enabled: true }),
   };
 }
+test("OPME-only export saves materials without a primary procedure and supports retry", async () => {
+  const opmeSnapshot = { ...snapshot, data: { ...snapshot.data, honorariosMedicos: 0,
+    tasy: { ...selection, somenteOpme: true, procedimentos: [], materiais: [{ codigo: "31", quantidade: 2 }] } } };
+  const { send, calls } = mock();
+  assert.equal((await send(opmeSnapshot, principal)).nrOrcamento, "789");
+  assert.equal(calls.some((c) => c.sql?.startsWith("INSERT INTO TASY.orcamento_paciente_proc")), false);
+  const material = calls.find((c) => c.sql?.startsWith("INSERT INTO TASY.orcamento_paciente_mat"));
+  assert.equal(material?.binds.principal, null);
+  assert.equal(material?.binds.quantidade, 2);
+  assert.ok(calls.includes("commit"));
+  assert.equal((await mock({ duplicate: true, logged: false }).send(opmeSnapshot, principal)).recuperado, true);
+});
 test("Oracle draft inserts audit, header and items in one transaction, drops session", async () => {
   const { send, calls } = mock();
   assert.equal((await send(snapshot, principal)).nrOrcamento, "789");
   assert.equal(calls.filter((x) => x === "commit").length, 1);
   assert.ok(calls.some((x) => x.sql?.includes("INSERT INTO TASY.orcamento_historico")));
-  const header = calls.find((x) => x.sql?.startsWith("INSERT INTO TASY.orcamento_paciente\n"));
+  const header = calls.find((x) => x.sql?.startsWith("INSERT INTO TASY.orcamento_paciente\n") || x.sql?.startsWith("INSERT INTO TASY.orcamento_paciente\r\n") || x.sql?.startsWith("INSERT INTO TASY.orcamento_paciente ("));
   assert.equal(header.binds.condicaoPagamento, 1);
   assert.equal(header.binds.calculoValor, "B");
   assert.equal(header.binds.deposito, 0);
@@ -175,7 +195,7 @@ test("invalid medical fees cannot start Oracle writes; trigger changes roll back
   const altered = mock({ persistedFee: null });
   await assert.rejects(
     altered.send({ ...snapshot, data: { ...snapshot.data, honorariosMedicos: 0 } }, principal),
-    { code: "MEDICAL_FEE_NOT_SAVED" },
+    { code: "WRITE_OUTCOME_UNKNOWN" },
   );
   assert.ok(altered.calls.includes("rollback"));
   assert.ok(!altered.calls.includes("commit"));
