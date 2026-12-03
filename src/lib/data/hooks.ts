@@ -84,7 +84,8 @@ export function useSurgicalAppointments() {
   const { user } = useSession();
   const allowed = Boolean(
     user &&
-      (user.needsPortalApproval || ["Administrador", "Médico", "Gerais"].includes(user.perfil)),
+    (user.needsPortalApproval ||
+      ["Administrador", "Médico", "Gerais", "Secretária"].includes(user.perfil)),
   );
   return useQuery({
     queryKey: ["surgical_appointments"],

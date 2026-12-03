@@ -88,6 +88,7 @@ const surgicalAppointmentInput = z
       .transform((value) => value.replace(/\D/g, ""))
       .refine(validCpf, "CPF inválido."),
     desiredDate: date.refine((value) => value !== "", "Informe a data desejada."),
+    doctorUserId: uuid.optional(),
     dados: z.record(z.unknown()).optional(),
   })
   .strict();
@@ -112,8 +113,7 @@ async function setSecretaryDoctors(tx, userId, perfil, ids) {
       SELECT $1::uuid,id FROM portal.users WHERE id=$2::uuid AND perfil='Médico' RETURNING doctor_id`,
       [userId, id],
     );
-    if (!added.rows.length)
-      throw new ApiError(400, "INVALID_INPUT", "Médico atribuído inválido.");
+    if (!added.rows.length) throw new ApiError(400, "INVALID_INPUT", "Médico atribuído inválido.");
   }
 }
 const allowed = (user, roles) => {
@@ -137,7 +137,9 @@ const portalToday = () => {
 const addCalendarMonths = (value, months) => {
   const [year, month, day] = value.split("-").map(Number);
   const target = new Date(Date.UTC(year, month - 1 + months, 1));
-  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  const lastDay = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
+  ).getUTCDate();
   return `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
 };
 const rowDto = (row, user) => ({
@@ -211,21 +213,42 @@ export function createPortalOperations(
     ...custosOperations({ db, getAccessible, event, calculateQuote, auditIdentity }),
     listSurgicalAppointments: async (_input, user) => {
       const firstAccessReadOnly = user.auth_source === "ad" && user.portal_access_ready === false;
-      if (!firstAccessReadOnly) allowed(user, ["Administrador", "Médico", "Gerais"]);
+      if (!firstAccessReadOnly) allowed(user, ["Administrador", "Médico", "Gerais", "Secretária"]);
       const result = await db.query(
         `SELECT id,patient_name AS "patientName",patient_cpf AS "patientCpf",
         doctor_user_id AS "doctorUserId",doctor_name AS "doctorName",
         desired_date::text AS "desiredDate",status,created_at AS "createdAt",dados
         FROM portal.surgical_appointments
-        WHERE ($3::boolean OR $1 IN ('Administrador','Gerais') OR doctor_user_id = $2)
+        WHERE ($1 = 'Administrador' OR doctor_user_id = $2
+          OR ($1='Secretária' AND doctor_user_id IN
+            (SELECT doctor_id FROM portal.secretary_doctors WHERE secretary_id=$2)))
         ORDER BY desired_date,created_at DESC`,
-        [user.perfil, user.id, firstAccessReadOnly],
+        [user.perfil, user.id],
       );
       return result.rows;
     },
     createSurgicalAppointment: async (input, user) => {
-      allowed(user, ["Médico", "Gerais"]);
+      allowed(user, ["Médico", "Gerais", "Secretária"]);
       const value = parse(surgicalAppointmentInput, input);
+      let doctor = { id: user.id, nome: user.nome };
+      if (user.perfil === "Secretária") {
+        if (!value.doctorUserId)
+          throw new ApiError(400, "INVALID_INPUT", "Selecione o médico solicitante.");
+        const assigned = await db.query(
+          `SELECT u.id,u.nome FROM portal.users u JOIN portal.secretary_doctors sd ON sd.doctor_id=u.id
+          WHERE u.id=$1 AND sd.secretary_id=$2 AND u.perfil='Médico' AND u.ativo=true`,
+          [value.doctorUserId, user.id],
+        );
+        if (!assigned.rows.length)
+          throw new ApiError(403, "FORBIDDEN", "Este médico não está atribuído a você.");
+        doctor = assigned.rows[0];
+      }
+      if (user.perfil === "Médico" && value.doctorUserId && value.doctorUserId !== user.id)
+        throw new ApiError(
+          403,
+          "FORBIDDEN",
+          "O médico cria solicitações apenas em seu próprio nome.",
+        );
       const today = portalToday();
       if (value.desiredDate < today)
         throw new ApiError(400, "INVALID_DATE", "A data desejada não pode estar no passado.");
@@ -249,7 +272,11 @@ export function createPortalOperations(
       if (surgeryDate > addCalendarMonths(today, 3))
         throw new ApiError(400, "DATE_TOO_FAR", "O agendamento deve ocorrer em até 3 meses.");
       if (!insertSurgicalWaitlist)
-        throw new ApiError(503, "TASY_DISABLED", "A gravação da fila de espera no Tasy não está habilitada.");
+        throw new ApiError(
+          503,
+          "TASY_DISABLED",
+          "A gravação da fila de espera no Tasy não está habilitada.",
+        );
       const numberResult = await db.query(
         "SELECT nextval('portal.surgical_request_numbers')::text AS value",
       );
@@ -267,8 +294,8 @@ export function createPortalOperations(
         [
           value.patientName,
           value.patientCpf,
-          user.id,
-          user.nome,
+          doctor.id,
+          doctor.nome,
           value.desiredDate,
           JSON.stringify(dados),
         ],
@@ -499,7 +526,11 @@ export function createPortalOperations(
       rowDto(await getAccessible(db, parse(idInput, input).id, user), user),
     createRequest: async (input, user) => {
       if (user.perfil === "Gerais")
-        throw new ApiError(403, "FORBIDDEN", "O perfil Gerais pode visualizar orçamentos, mas não criá-los.");
+        throw new ApiError(
+          403,
+          "FORBIDDEN",
+          "O perfil Gerais pode visualizar orçamentos, mas não criá-los.",
+        );
       const value = parse(newRequest, input);
       const existingRequest = async (queryDb) => {
         if (!value.requestKey) return null;
@@ -526,7 +557,11 @@ export function createPortalOperations(
       if (secretaria && value.origem !== "medico")
         throw new ApiError(403, "FORBIDDEN", "Origem do orçamento incompatível com seu perfil.");
       if (user.perfil === "Médico" && value.medicoUserId && value.medicoUserId !== user.id)
-        throw new ApiError(403, "FORBIDDEN", "O médico cria orçamentos apenas em seu próprio nome.");
+        throw new ApiError(
+          403,
+          "FORBIDDEN",
+          "O médico cria orçamentos apenas em seu próprio nome.",
+        );
       if (secretaria && !value.medicoUserId)
         throw new ApiError(400, "INVALID_INPUT", "Selecione o médico solicitante.");
       let solicitante = null;
@@ -994,11 +1029,20 @@ export function createPortalOperations(
     },
     saveMyTasyLink: async (input, user) => {
       const value = parse(
-        z.object({ cdPerfil: z.number().int().positive(), cdEstabelecimento: z.number().int().positive() }).strict(),
+        z
+          .object({
+            cdPerfil: z.number().int().positive(),
+            cdEstabelecimento: z.number().int().positive(),
+          })
+          .strict(),
         input,
       );
       if (!validateTasyLink)
-        throw new ApiError(503, "TASY_DISABLED", "A validação de acesso ao Tasy não está habilitada.");
+        throw new ApiError(
+          503,
+          "TASY_DISABLED",
+          "A validação de acesso ao Tasy não está habilitada.",
+        );
       const current = await db.query(
         "SELECT nm_usuario,principal FROM portal.tasy_user_links WHERE user_id=$1",
         [user.id],
@@ -1029,7 +1073,9 @@ export function createPortalOperations(
         cadastrarPacientes,
       });
       await db.transaction(async (tx) => {
-        const target = await tx.query("SELECT id FROM portal.users WHERE id=$1 FOR UPDATE", [user.id]);
+        const target = await tx.query("SELECT id FROM portal.users WHERE id=$1 FOR UPDATE", [
+          user.id,
+        ]);
         if (!target.rows.length) throw new ApiError(404, "NOT_FOUND", "Usuário não encontrado.");
         const existing = await tx.query(
           "SELECT user_id FROM portal.tasy_user_links WHERE user_id=$1 FOR UPDATE",
@@ -1119,7 +1165,14 @@ export function createPortalOperations(
               .email()
               .max(254)
               .transform((s) => s.toLowerCase()),
-            perfil: z.enum(["Administrador", "Comercial", "Médico", "Custos", "Gerais", "Secretária"]),
+            perfil: z.enum([
+              "Administrador",
+              "Comercial",
+              "Médico",
+              "Custos",
+              "Gerais",
+              "Secretária",
+            ]),
             medicoIds,
             authSource: z.literal("ad").optional(),
             adLogin: z.string().trim().min(1).max(254).optional(),
@@ -1138,24 +1191,24 @@ export function createPortalOperations(
           throw new ApiError(400, "INVALID_INPUT", "Informe o usuário de rede (AD).");
       }
       await db.transaction(async (tx) => {
-      const result = await tx.query(
-        `UPDATE portal.users SET nome=$2,email=$3,perfil=$4,
+        const result = await tx.query(
+          `UPDATE portal.users SET nome=$2,email=$3,perfil=$4,
         auth_source=CASE WHEN $5::text='ad' THEN 'ad' ELSE auth_source END,
         password_hash=CASE WHEN $5::text='ad' THEN NULL ELSE password_hash END,
         ad_login=CASE WHEN $5::text='ad' THEN LOWER($6) ELSE ad_login END,
         portal_access_ready=true
         WHERE id=$1 RETURNING id`,
-        [
-          value.id,
-          value.nome,
-          value.email,
-          value.perfil,
-          value.authSource ?? null,
-          value.adLogin ?? null,
-        ],
-      );
-      if (!result.rows.length) throw new ApiError(404, "NOT_FOUND", "Usuario nao encontrado.");
-      await setSecretaryDoctors(tx, value.id, value.perfil, value.medicoIds);
+          [
+            value.id,
+            value.nome,
+            value.email,
+            value.perfil,
+            value.authSource ?? null,
+            value.adLogin ?? null,
+          ],
+        );
+        if (!result.rows.length) throw new ApiError(404, "NOT_FOUND", "Usuario nao encontrado.");
+        await setSecretaryDoctors(tx, value.id, value.perfil, value.medicoIds);
       });
       return null;
     },
@@ -1170,8 +1223,7 @@ export function createPortalOperations(
           "SELECT id,perfil,ativo FROM portal.users WHERE id=$1 FOR UPDATE",
           [value.id],
         );
-        if (!target.rows.length)
-          throw new ApiError(404, "NOT_FOUND", "Usuário não encontrado.");
+        if (!target.rows.length) throw new ApiError(404, "NOT_FOUND", "Usuário não encontrado.");
         if (!target.rows[0].ativo)
           throw new ApiError(409, "USER_INACTIVE", "Este usuário já está inativo.");
         if (target.rows[0].perfil === "Administrador") {
@@ -1179,7 +1231,11 @@ export function createPortalOperations(
             "SELECT count(*)::int AS total FROM portal.users WHERE perfil='Administrador' AND ativo=true",
           );
           if (admins.rows[0].total <= 1)
-            throw new ApiError(409, "LAST_ADMIN", "Não é possível excluir o último administrador ativo.");
+            throw new ApiError(
+              409,
+              "LAST_ADMIN",
+              "Não é possível excluir o último administrador ativo.",
+            );
         }
         await tx.query("UPDATE portal.users SET ativo=false WHERE id=$1", [value.id]);
         await tx.query("DELETE FROM portal.sessions WHERE user_id=$1", [value.id]);

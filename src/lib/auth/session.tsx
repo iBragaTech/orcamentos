@@ -195,7 +195,7 @@ export const ACESSO: Record<string, Perfil[]> = {
   "/": PERFIS,
   "/perfil": PERFIS,
   "/orcamentos": PERFIS,
-  "/agendamentos-cirurgicos": ["Administrador", "Médico", "Gerais"],
+  "/agendamentos-cirurgicos": ["Administrador", "Médico", "Gerais", "Secretária"],
   "/area-comercial": ["Administrador", "Comercial"],
   "/usuarios": ["Administrador"],
   "/configuracoes": ["Administrador"],

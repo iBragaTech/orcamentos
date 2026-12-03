@@ -187,18 +187,14 @@ const supabaseRepository = {
   getMyTasyOptions: async (): Promise<TasyUserOptions> => {
     throw new Error("Vínculo inicial com Tasy disponível apenas no backend do portal.");
   },
-  saveMyTasyLink: async (_input: { cdPerfil: number; cdEstabelecimento: number }): Promise<{ needsTasyLink: boolean; needsPortalApproval: boolean; tasyLinked: boolean }> => {
+  saveMyTasyLink: async (_input: {
+    cdPerfil: number;
+    cdEstabelecimento: number;
+  }): Promise<{ needsTasyLink: boolean; needsPortalApproval: boolean; tasyLinked: boolean }> => {
     throw new Error("Vínculo inicial com Tasy disponível apenas no backend do portal.");
   },
   async listSurgicalAppointments(): Promise<SurgicalAppointment[]> {
-    const sessionRaw = localStorage.getItem("portal.session");
-    if (!sessionRaw) return [];
-    const session = JSON.parse(sessionRaw) as { id: string; perfil: string };
-    const { data, error } = await (supabase as any).rpc("listar_agendamentos_cirurgicos", {
-      p_user_id: session.id,
-      p_perfil: session.perfil,
-    });
-    if (error) throw new Error(error.message);
+    const data = await portalRpc<any[] | null>("portal_listar_agendamentos_cirurgicos");
     return (data ?? []).map((row: any) => ({
       id: row.id,
       patientName: row.patient_name,
@@ -213,18 +209,14 @@ const supabaseRepository = {
   },
 
   async createSurgicalAppointment(input: NewSurgicalAppointmentInput): Promise<string> {
-    const sessionRaw = localStorage.getItem("portal.session");
-    if (!sessionRaw) throw new Error("Sessão não encontrada.");
-    const session = JSON.parse(sessionRaw) as { id: string };
-    const { data, error } = await (supabase as any).rpc("criar_agendamento_cirurgico", {
-      p_user_id: session.id,
+    const data = await portalRpc<string>("portal_criar_agendamento_cirurgico", {
       p_patient_name: input.patientName,
       p_patient_cpf: input.patientCpf,
       p_desired_date: input.desiredDate,
+      p_doctor_user_id: input.doctorUserId ?? null,
       p_dados: input.dados ? JSON.parse(JSON.stringify(input.dados)) : null,
     });
-    if (error) throw new Error(error.message);
-    return data as string;
+    return data;
   },
 
   async cancelSurgicalAppointment(id: string): Promise<void> {
@@ -458,7 +450,8 @@ const supabaseRepository = {
     if (error) throw new Error(error.message);
     if (input.perfil === "Secretária") {
       const row = Array.isArray(data) ? data[0] : data;
-      if (!row?.id) throw new Error("Usuário cadastrado, mas não foi possível atribuir os médicos.");
+      if (!row?.id)
+        throw new Error("Usuário cadastrado, mas não foi possível atribuir os médicos.");
       try {
         await portalRpc("portal_definir_medicos_secretaria", {
           p_user_id: row.id,

@@ -47,6 +47,7 @@ function OrcamentosPage() {
   const { user } = useSession();
   const isSecretaria = user?.perfil === "Secretária";
   const isMedico = user?.perfil === "Médico" || isSecretaria;
+  const isGerais = user?.perfil === "Gerais";
   const [filters, setFilters] = useState<Filters>({
     busca: "",
     status: "todos",
@@ -85,26 +86,36 @@ function OrcamentosPage() {
   return (
     <AppShell>
       <PageHeader
-        title={isSecretaria ? "Orçamentos dos meus médicos" : isMedico ? "Meus orçamentos" : "Orçamentos"}
+        title={
+          isSecretaria
+            ? "Orçamentos dos meus médicos"
+            : isMedico || isGerais
+              ? "Meus orçamentos"
+              : "Orçamentos"
+        }
         description={
           user?.needsPortalApproval
             ? "Visualização de orçamentos no primeiro acesso."
             : isSecretaria
-            ? "Crie orçamentos em nome dos médicos atribuídos a você e acompanhe o andamento."
-            : isMedico
-            ? "Crie orçamentos e acompanhe a cotação, a aprovação e seu histórico."
-            : "Todos os orçamentos registrados no portal, do pedido inicial ao valor consolidado."
+              ? "Crie orçamentos em nome dos médicos atribuídos a você e acompanhe o andamento."
+              : isMedico
+                ? "Crie orçamentos e acompanhe a cotação, a aprovação e seu histórico."
+                : isGerais
+                  ? "Visualize apenas os orçamentos que você criou."
+                  : "Todos os orçamentos registrados no portal, do pedido inicial ao valor consolidado."
         }
-        actions={user?.needsPortalApproval || user?.perfil === "Gerais" ? undefined : (
-          <NewRequestDialog
-            origem={isMedico ? "medico" : "comercial"}
-            trigger={
-              <Button className="w-full sm:w-auto">
-                <Plus className="h-4 w-4" /> Novo orçamento
-              </Button>
-            }
-          />
-        )}
+        actions={
+          user?.needsPortalApproval || user?.perfil === "Gerais" ? undefined : (
+            <NewRequestDialog
+              origem={isMedico ? "medico" : "comercial"}
+              trigger={
+                <Button className="w-full sm:w-auto">
+                  <Plus className="h-4 w-4" /> Novo orçamento
+                </Button>
+              }
+            />
+          )
+        }
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -148,7 +159,10 @@ function OrcamentosPage() {
           description="Ajuste os filtros ou o termo de busca para visualizar outros resultados."
         />
       ) : (
-      <RequestTable requests={filtered} manage={!isMedico && !user?.needsPortalApproval} />
+        <RequestTable
+          requests={filtered}
+          manage={!isMedico && !isGerais && !user?.needsPortalApproval}
+        />
       )}
     </AppShell>
   );

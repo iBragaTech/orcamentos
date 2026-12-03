@@ -1,3 +1,6 @@
+ALTER TABLE public.consultation_requests
+  ADD COLUMN IF NOT EXISTS requested_by_user_id uuid REFERENCES public.portal_users(id);
+
 CREATE TABLE public.portal_secretary_doctors (
   secretary_id uuid NOT NULL REFERENCES public.portal_users(id) ON DELETE CASCADE,
   doctor_id uuid NOT NULL REFERENCES public.portal_users(id) ON DELETE CASCADE,
@@ -19,6 +22,21 @@ AS $$
      WHERE sd.secretary_id = p_uid AND sd.doctor_id = p_doctor)
 $$;
 REVOKE EXECUTE ON FUNCTION public.portal_pode_ver_orcamento(uuid, user_profile, uuid) FROM public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.portal_pode_ver_orcamento(
+  p_uid uuid, p_perfil user_profile, p_doctor uuid, p_solicitante uuid
+)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+  SELECT CASE p_perfil::text
+    WHEN 'secretaria' THEN EXISTS (
+      SELECT 1 FROM public.portal_secretary_doctors sd
+      WHERE sd.secretary_id=p_uid AND sd.doctor_id=p_doctor)
+    WHEN 'gerais' THEN p_solicitante=p_uid
+    ELSE true
+  END
+$$;
+REVOKE EXECUTE ON FUNCTION public.portal_pode_ver_orcamento(uuid, user_profile, uuid, uuid) FROM public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.portal_listar_medicos(p_token text)
 RETURNS TABLE(id uuid, nome text, ativo boolean)
@@ -49,7 +67,7 @@ BEGIN
   SELECT s.id, s.perfil INTO v_uid, v_perfil FROM public.portal_usuario_da_sessao(p_token) s;
   RETURN coalesce((SELECT jsonb_agg(public.portal_orcamento_json(r) ORDER BY r.created_at DESC)
                      FROM public.consultation_requests r
-                    WHERE public.portal_pode_ver_orcamento(v_uid, v_perfil, r.doctor_user_id)), '[]'::jsonb);
+                    WHERE public.portal_pode_ver_orcamento(v_uid, v_perfil, r.doctor_user_id, r.requested_by_user_id)), '[]'::jsonb);
 END;
 $$;
 
@@ -64,7 +82,7 @@ DECLARE
 BEGIN
   SELECT s.id, s.perfil INTO v_uid, v_perfil FROM public.portal_usuario_da_sessao(p_token) s;
   RETURN (SELECT public.portal_orcamento_json(r) FROM public.consultation_requests r
-           WHERE r.id = p_id AND public.portal_pode_ver_orcamento(v_uid, v_perfil, r.doctor_user_id));
+           WHERE r.id = p_id AND public.portal_pode_ver_orcamento(v_uid, v_perfil, r.doctor_user_id, r.requested_by_user_id));
 END;
 $$;
 
@@ -82,7 +100,7 @@ BEGIN
     FROM public.request_events e
     JOIN public.consultation_requests r ON r.id = e.request_id
    WHERE e.request_id = p_id
-     AND public.portal_pode_ver_orcamento(v_uid, v_perfil, r.doctor_user_id)
+     AND public.portal_pode_ver_orcamento(v_uid, v_perfil, r.doctor_user_id, r.requested_by_user_id)
    ORDER BY e.ordem;
 END;
 $$;
@@ -93,16 +111,19 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
+  v_uid uuid;
   v_perfil user_profile;
 BEGIN
-  SELECT s.perfil INTO v_perfil FROM public.portal_usuario_da_sessao(p_token) s;
+  SELECT s.id, s.perfil INTO v_uid, v_perfil FROM public.portal_usuario_da_sessao(p_token) s;
   IF v_perfil::text = 'secretaria' THEN
     RAISE EXCEPTION 'Seu perfil não pode inativar orçamentos.' USING ERRCODE = '42501';
   END IF;
   IF length(trim(coalesce(p_motivo, ''))) = 0 OR length(p_motivo) > 2000 THEN
     RAISE EXCEPTION 'Informe o motivo da inativação.';
   END IF;
-  UPDATE public.consultation_requests SET status = 'inativo' WHERE id = p_id;
+  UPDATE public.consultation_requests r SET status = 'inativo'
+   WHERE r.id = p_id
+     AND public.portal_pode_ver_orcamento(v_uid, v_perfil, r.doctor_user_id, r.requested_by_user_id);
   IF NOT FOUND THEN RAISE EXCEPTION 'Orçamento não encontrado.'; END IF;
   INSERT INTO public.request_events (request_id, titulo, descricao, ordem)
   VALUES (p_id, 'Orçamento inativado', trim(p_motivo), 9);
@@ -124,6 +145,9 @@ DECLARE
   v_doctor uuid;
 BEGIN
   SELECT s.id, s.perfil INTO v_uid, v_perfil FROM public.portal_usuario_da_sessao(p_token) s;
+  IF v_perfil::text = 'gerais' THEN
+    RAISE EXCEPTION 'O perfil Gerais não pode criar orçamentos.' USING ERRCODE = '42501';
+  END IF;
   IF length(trim(coalesce(p_dados->>'nome', ''))) < 3 OR length(trim(coalesce(p_dados->>'nome', ''))) > 200 THEN
     RAISE EXCEPTION 'Informe o nome do paciente.';
   END IF;
@@ -161,13 +185,14 @@ BEGIN
   RETURNING id INTO v_patient;
 
   INSERT INTO public.consultation_requests (
-    numero, patient_id, doctor_user_id, especialidade, tipo_consulta, data_desejada, observacoes, status,
+    numero, patient_id, doctor_user_id, requested_by_user_id, especialidade, tipo_consulta, data_desejada, observacoes, status,
     honorarios_medicos, diaria, cti, opme, anatomo_patologico, reserva_sangue,
     equipe_multidisciplinar, fisioterapia, tempo_bloco, obs_medico, preenchido_medico_em)
   VALUES (
     'SOL-' || extract(year FROM now())::int || '-' || (floor(random() * 9000) + 1000)::int,
     v_patient,
     v_doctor,
+    v_uid,
     nullif(p_dados->>'especialidade', ''),
     nullif(p_dados->>'tipoConsulta', ''),
     nullif(p_dados->>'dataDesejada', '')::date,

@@ -62,6 +62,7 @@ export interface NewSurgicalAppointmentInput {
   patientName: string;
   patientCpf: string;
   desiredDate: string;
+  doctorUserId?: string;
   dados?: SurgicalRequestDetails | null;
 }
 

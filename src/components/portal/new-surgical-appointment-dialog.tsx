@@ -27,7 +27,7 @@ import { TagInput } from "./tag-input";
 import { TasyInternalProcedureSelect } from "./tasy-internal-procedure-select";
 import { TasySurgicalInsuranceSelect } from "./tasy-surgical-insurance-select";
 import { RequiredMark } from "./item-quantity";
-import { useCreateSurgicalAppointment } from "@/lib/data/hooks";
+import { useCreateSurgicalAppointment, useDoctors } from "@/lib/data/hooks";
 import { useSession } from "@/lib/auth/session";
 import { openSurgicalRequestDocument } from "@/lib/surgical-request-document";
 import { useDoctorBlockTime } from "@/lib/data/use-doctor-block-time";
@@ -85,9 +85,7 @@ function toInt(value: string): number | null {
 }
 
 function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <h4 className="border-b border-border pb-1 text-sm font-semibold">{children}</h4>
-  );
+  return <h4 className="border-b border-border pb-1 text-sm font-semibold">{children}</h4>;
 }
 
 function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
@@ -182,10 +180,7 @@ function MaterialRows({
   return (
     <div className="grid gap-2">
       {items.map((item, index) => (
-        <div
-          key={index}
-          className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-3"
-        >
+        <div key={index} className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-3">
           <Input
             aria-label={`${materialLabel} ${index + 1}`}
             placeholder={materialLabel}
@@ -236,10 +231,14 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
   const cidLookupRevision = useRef(0);
   const create = useCreateSurgicalAppointment();
   const { user } = useSession();
+  const { data: doctors = [] } = useDoctors();
+  const isSecretary = user?.perfil === "Secretária";
+  const [doctorUserId, setDoctorUserId] = useState("");
+  const selectedDoctor = doctors.find((doctor) => doctor.id === doctorUserId);
   const maxSurgeryDate = addMonths(today(), 3);
   const blockTime = useDoctorBlockTime({
     open,
-    medical: user?.perfil === "Médico",
+    medical: user?.perfil === "Médico" || isSecretary,
     procedureCode: form.procedimentoPrincipal[0]?.cdProcedimento ?? undefined,
   });
 
@@ -247,31 +246,29 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
     setForm((current) => ({ ...current, [key]: value }));
   }
 
-  function setD<K extends keyof SurgicalRequestDetails>(
-    key: K,
-    value: SurgicalRequestDetails[K],
-  ) {
+  function setD<K extends keyof SurgicalRequestDetails>(key: K, value: SurgicalRequestDetails[K]) {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
   async function submit() {
     if (allergiesLoading || cidsLoading)
       return void toast.info("Aguarde a consulta dos dados clínicos no Tasy.");
+    if (isSecretary && !selectedDoctor) return void toast.error("Selecione o médico solicitante.");
     const cpf = form.patientCpf.replace(/\D/g, "");
     if (!form.patientName.trim()) return void toast.error("Informe o nome do paciente.");
     if (!isValidCpf(cpf)) return void toast.error("Informe um CPF válido.");
     if (!form.diagnostico.trim()) return void toast.error("Informe o diagnóstico.");
     if (!form.alergias.trim()) return void toast.error("Informe as alergias.");
     if (!form.cid.trim()) return void toast.error("Informe o CID.");
-    if (!form.ctiResposta)
-      return void toast.error("Informe se haverá utilização de CTI no POI.");
+    if (!form.ctiResposta) return void toast.error("Informe se haverá utilização de CTI no POI.");
     if (form.ctiResposta === "sim" && !form.motivoCti.trim())
       return void toast.error("Informe o motivo da solicitação de vaga no CTI.");
     if (!form.procedimentoPrincipal.length)
       return void toast.error("Informe o procedimento principal.");
     if (
       [...form.procedimentoPrincipal, ...form.procedimentosAdicionais].some(
-        (item) => !Number.isInteger(item.quantidade) || item.quantidade < 1 || item.quantidade > 10000,
+        (item) =>
+          !Number.isInteger(item.quantidade) || item.quantidade < 1 || item.quantidade > 10000,
       )
     )
       return void toast.error("Informe quantidades inteiras entre 1 e 10.000.");
@@ -294,9 +291,11 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
       return void toast.error("Informe se o paciente é Testemunha de Jeová.");
     if (!form.transfusaoResposta)
       return void toast.error("Informe sobre transfusão de hemoderivados.");
-    if (!form.anatomiaPatologica)
-      return void toast.error("Informe a anatomia patológica.");
-    if (form.anatomiaPatologica === "Sim" && (!form.anatomiaQuantidade || form.anatomiaQuantidade < 1))
+    if (!form.anatomiaPatologica) return void toast.error("Informe a anatomia patológica.");
+    if (
+      form.anatomiaPatologica === "Sim" &&
+      (!form.anatomiaQuantidade || form.anatomiaQuantidade < 1)
+    )
       return void toast.error("Informe a quantidade da anatomia patológica.");
     if (form.equipamentos.includes("Outros") && !form.equipamentosOutros.trim())
       return void toast.error("Descreva os outros equipamentos.");
@@ -321,12 +320,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
         patientName: form.patientName.trim(),
         patientCpf: cpf,
         desiredDate,
+        ...(isSecretary ? { doctorUserId } : {}),
         dados,
       });
       const documento = {
         patientName: form.patientName.trim(),
         patientCpf: cpf,
-        doctorName: user?.nome ?? "",
+        doctorName: selectedDoctor?.nome ?? user?.nome ?? "",
         desiredDate,
         dados,
       };
@@ -342,13 +342,12 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
       });
       setForm(initialForm);
       setPatientSelected(false);
+      setDoctorUserId("");
       allergyLookupRevision.current++;
       cidLookupRevision.current++;
       setOpen(false);
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Não foi possível criar a solicitação.",
-      );
+      toast.error(error instanceof Error ? error.message : "Não foi possível criar a solicitação.");
     }
   }
 
@@ -363,12 +362,27 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
         <DialogHeader>
           <DialogTitle>Solicitação de procedimento cirúrgico</DialogTitle>
           <DialogDescription>
-            Preencha os dados do paciente, da cirurgia e dos materiais para solicitar o
-            agendamento.
+            Preencha os dados do paciente, da cirurgia e dos materiais para solicitar o agendamento.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-6 py-2">
+          {isSecretary && (
+            <Field label="Médico solicitante">
+              <Select value={doctorUserId} onValueChange={setDoctorUserId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione um médico atribuído" />
+                </SelectTrigger>
+                <SelectContent>
+                  {doctors.map((doctor) => (
+                    <SelectItem key={doctor.id} value={doctor.id}>
+                      {doctor.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
           {/* Paciente e dados clínicos */}
           <div className="grid gap-4">
             <SectionTitle>Paciente</SectionTitle>
@@ -441,7 +455,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
               />
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={<span>Nome do paciente <RequiredMark /></span>}>
+              <Field
+                label={
+                  <span>
+                    Nome do paciente <RequiredMark />
+                  </span>
+                }
+              >
                 <Input
                   value={form.patientName}
                   maxLength={120}
@@ -450,7 +470,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                   onChange={(event) => set("patientName", event.target.value)}
                 />
               </Field>
-              <Field label={<span>CPF <RequiredMark /></span>}>
+              <Field
+                label={
+                  <span>
+                    CPF <RequiredMark />
+                  </span>
+                }
+              >
                 <Input
                   value={form.patientCpf}
                   inputMode="numeric"
@@ -473,7 +499,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                 onChange={(event) => setD("observacoes", event.target.value)}
               />
             </Field>
-            <Field label={<span>Diagnóstico <RequiredMark /></span>}>
+            <Field
+              label={
+                <span>
+                  Diagnóstico <RequiredMark />
+                </span>
+              }
+            >
               <Textarea
                 rows={3}
                 value={form.diagnostico}
@@ -481,7 +513,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                 onChange={(event) => setD("diagnostico", event.target.value)}
               />
             </Field>
-            <Field label={<span>Alergias <RequiredMark /></span>}>
+            <Field
+              label={
+                <span>
+                  Alergias <RequiredMark />
+                </span>
+              }
+            >
               <Textarea
                 rows={3}
                 value={form.alergias}
@@ -498,7 +536,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                 </p>
               )}
             </Field>
-            <Field label={<span>CID <RequiredMark /></span>}>
+            <Field
+              label={
+                <span>
+                  CID <RequiredMark />
+                </span>
+              }
+            >
               <Textarea
                 rows={3}
                 value={form.cid}
@@ -517,13 +561,23 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <YesNoField
-                label={<span>Utilização de CTI no POI <RequiredMark /></span>}
+                label={
+                  <span>
+                    Utilização de CTI no POI <RequiredMark />
+                  </span>
+                }
                 name="cti-poi"
                 value={form.ctiResposta}
                 onChange={(value) => setD("ctiResposta", value)}
               />
               {form.ctiResposta === "sim" ? (
-                <Field label={<span>Motivo solicitação de vaga no CTI <RequiredMark /></span>}>
+                <Field
+                  label={
+                    <span>
+                      Motivo solicitação de vaga no CTI <RequiredMark />
+                    </span>
+                  }
+                >
                   <Textarea
                     rows={2}
                     value={form.motivoCti}
@@ -543,7 +597,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
           <div className="grid gap-4">
             <SectionTitle>Informações sobre a cirurgia</SectionTitle>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={<span>Convênio <RequiredMark /></span>}>
+              <Field
+                label={
+                  <span>
+                    Convênio <RequiredMark />
+                  </span>
+                }
+              >
                 <TasySurgicalInsuranceSelect
                   value={form.cdConvenio ?? ""}
                   label={form.convenio}
@@ -556,11 +616,23 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                   }}
                 />
               </Field>
-              <Field label={<span>Cirurgião <RequiredMark /></span>}>
-                <Input value={user?.nome ?? ""} disabled readOnly />
+              <Field
+                label={
+                  <span>
+                    Cirurgião <RequiredMark />
+                  </span>
+                }
+              >
+                <Input value={selectedDoctor?.nome ?? user?.nome ?? ""} disabled readOnly />
               </Field>
             </div>
-            <Field label={<span>Procedimento principal <RequiredMark /></span>}>
+            <Field
+              label={
+                <span>
+                  Procedimento principal <RequiredMark />
+                </span>
+              }
+            >
               <TasyInternalProcedureSelect
                 value={form.procedimentoPrincipal}
                 onChange={(items) => {
@@ -581,14 +653,22 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
-                label={<span>Lateralidade <RequiredMark /></span>}
+                label={
+                  <span>
+                    Lateralidade <RequiredMark />
+                  </span>
+                }
                 id="cirurgia-lateralidade"
                 value={form.lateralidade}
                 onChange={(value) => setD("lateralidade", value)}
                 options={lateralidadeOptions}
               />
               <SelectField
-                label={<span>Regime de internação <RequiredMark /></span>}
+                label={
+                  <span>
+                    Regime de internação <RequiredMark />
+                  </span>
+                }
                 id="cirurgia-regime"
                 value={form.regimeInternacao}
                 onChange={(value) => setD("regimeInternacao", value)}
@@ -597,14 +677,24 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
-                label={<span>Origem do paciente <RequiredMark /></span>}
+                label={
+                  <span>
+                    Origem do paciente <RequiredMark />
+                  </span>
+                }
                 id="cirurgia-origem"
                 value={form.origemPaciente}
                 onChange={(value) => setD("origemPaciente", value)}
                 options={origemPacienteOptions}
               />
               {form.origemPaciente === "Outros" ? (
-                <Field label={<span>Outros <RequiredMark /></span>}>
+                <Field
+                  label={
+                    <span>
+                      Outros <RequiredMark />
+                    </span>
+                  }
+                >
                   <Input
                     value={form.origemOutros}
                     maxLength={120}
@@ -618,7 +708,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
               )}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={<span>Data prevista da cirurgia <RequiredMark /></span>}>
+              <Field
+                label={
+                  <span>
+                    Data prevista da cirurgia <RequiredMark />
+                  </span>
+                }
+              >
                 <Input
                   type="datetime-local"
                   min={nowLocal()}
@@ -627,7 +723,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                   onChange={(event) => setD("dataCirurgia", event.target.value)}
                 />
               </Field>
-              <Field label={<span>Duração prevista em min <RequiredMark /></span>}>
+              <Field
+                label={
+                  <span>
+                    Duração prevista em min <RequiredMark />
+                  </span>
+                }
+              >
                 <Input
                   type="number"
                   min={1}
@@ -640,13 +742,23 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
                     setD("duracaoPrevistaMin", toInt(event.target.value));
                   }}
                 />
-                <p className="text-xs text-muted-foreground" aria-live="polite">{blockTime.hint}</p>
-                {blockTime.warning && <p role="alert" className="text-sm text-amber-700">{blockTime.warning}</p>}
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                  {blockTime.hint}
+                </p>
+                {blockTime.warning && (
+                  <p role="alert" className="text-sm text-amber-700">
+                    {blockTime.warning}
+                  </p>
+                )}
               </Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
-                label={<span>Anestesia <RequiredMark /></span>}
+                label={
+                  <span>
+                    Anestesia <RequiredMark />
+                  </span>
+                }
                 id="cirurgia-anestesia"
                 value={form.anestesia}
                 onChange={(value) => setD("anestesia", value)}
@@ -655,13 +767,21 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <YesNoField
-                label={<span>Paciente Testemunha de Jeová? <RequiredMark /></span>}
+                label={
+                  <span>
+                    Paciente Testemunha de Jeová? <RequiredMark />
+                  </span>
+                }
                 name="jeova"
                 value={form.jeovaResposta}
                 onChange={(value) => setD("jeovaResposta", value)}
               />
               <YesNoField
-                label={<span>Transfusão de hemoderivados <RequiredMark /></span>}
+                label={
+                  <span>
+                    Transfusão de hemoderivados <RequiredMark />
+                  </span>
+                }
                 name="transfusao"
                 value={form.transfusaoResposta}
                 onChange={(value) => setD("transfusaoResposta", value)}
@@ -669,22 +789,30 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
-                label={<span>Anatomia patológica <RequiredMark /></span>}
+                label={
+                  <span>
+                    Anatomia patológica <RequiredMark />
+                  </span>
+                }
                 id="cirurgia-anatomia"
                 value={form.anatomiaPatologica}
                 onChange={(value) => setD("anatomiaPatologica", value)}
                 options={anatomiaPatologicaOptions}
               />
-              <Field label={<span>Quantidade <RequiredMark /></span>}>
+              <Field
+                label={
+                  <span>
+                    Quantidade <RequiredMark />
+                  </span>
+                }
+              >
                 <Input
                   type="number"
                   min={1}
                   inputMode="numeric"
                   disabled={form.anatomiaPatologica !== "Sim"}
                   value={form.anatomiaQuantidade ?? ""}
-                  onChange={(event) =>
-                    setD("anatomiaQuantidade", toInt(event.target.value))
-                  }
+                  onChange={(event) => setD("anatomiaQuantidade", toInt(event.target.value))}
                 />
               </Field>
             </div>
@@ -714,9 +842,13 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
                 label={
-                  form.equipamentos.includes("Outros")
-                    ? <span>Outros <RequiredMark /></span>
-                    : "Outros"
+                  form.equipamentos.includes("Outros") ? (
+                    <span>
+                      Outros <RequiredMark />
+                    </span>
+                  ) : (
+                    "Outros"
+                  )
                 }
               >
                 <Input
@@ -747,8 +879,7 @@ export function NewSurgicalAppointmentDialog({ trigger }: { trigger: ReactNode }
           {/* Reserva de fios cirúrgicos */}
           <div className="grid gap-4">
             <p className="rounded-md border border-warning/30 bg-warning-soft px-3 py-2 text-center text-sm font-semibold text-warning-foreground">
-              OBS: PRAZO MÍNIMO DE 72 HORAS PARA AUTORIZAÇÃO E AQUISIÇÃO DO MATERIAL
-              SOLICITADO
+              OBS: PRAZO MÍNIMO DE 72 HORAS PARA AUTORIZAÇÃO E AQUISIÇÃO DO MATERIAL SOLICITADO
             </p>
             <SectionTitle>Reserva de fios cirúrgicos (padrão e não padrão)</SectionTitle>
             <MaterialRows

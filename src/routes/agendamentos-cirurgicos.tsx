@@ -247,7 +247,8 @@ function SurgicalAppointmentsPage() {
   const { data: appointments = [], isLoading, error } = useSurgicalAppointments();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("todos");
-  const canCreate = user?.perfil === "Médico" || user?.perfil === "Gerais";
+  const canCreate =
+    user?.perfil === "Médico" || user?.perfil === "Gerais" || user?.perfil === "Secretária";
   const filtered = useMemo(() => {
     const term = query.trim().toLocaleLowerCase("pt-BR");
     const digits = query.replace(/\D/g, "");
