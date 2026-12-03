@@ -29,10 +29,7 @@ import {
 import { TasyInsuranceSelect } from "@/components/portal/tasy-insurance-select";
 import { useCreateRequest, useDoctors } from "@/lib/data/hooks";
 import { TasyOpmeSelect, type TasyOpmeItem } from "@/components/portal/tasy-opme-select";
-import {
-  TasyMaterialSelect,
-  type TasyMaterialItem,
-} from "@/components/portal/tasy-material-select";
+import type { TasyMaterialItem } from "@/components/portal/tasy-material-select";
 import {
   TasyProcedureSelect,
   type TasyProcedureItem,
@@ -542,7 +539,6 @@ export function NewRequestDialog({
                   onLoad={(model) => {
                     setProcedimento(model.procedimento);
                     setAdicionais(model.adicionais);
-                    setMateriais(model.materiais);
                     setOpme(model.opme);
                     blockTime.reset();
                   }}
@@ -663,11 +659,6 @@ export function NewRequestDialog({
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="grid gap-2 sm:col-span-2">
-                <Label>Materiais</Label>
-                <TasyMaterialSelect {...catalogContext} value={materiais} onChange={setMateriais} />
-              </div>
-
               <div className="grid gap-2 sm:col-span-2">
                 <Label>OPME{isMedico ? " (item, quantidade e fornecedor)" : ""}</Label>
                 <TasyOpmeSelect {...catalogContext} value={opme} onChange={setOpme} />
