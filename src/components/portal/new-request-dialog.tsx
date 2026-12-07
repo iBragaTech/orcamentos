@@ -35,7 +35,10 @@ import {
   type TasyProcedureItem,
 } from "@/components/portal/tasy-procedure-select";
 import { TasyPatientSearch } from "@/components/portal/tasy-patient-search";
-import { MultidisciplinarSelect, type EquipeItem } from "@/components/portal/multidisciplinar-select";
+import {
+  MultidisciplinarSelect,
+  type EquipeItem,
+} from "@/components/portal/multidisciplinar-select";
 import { TagInput } from "@/components/portal/tag-input";
 import { isValidCpf, telefonePessoaTasy } from "@/lib/data/tasy";
 import { getTasyClient } from "@/lib/data/tasy-supabase";
@@ -100,10 +103,11 @@ export function NewRequestDialog({
   const { data: medicos = [], isLoading: medicosLoading } = useDoctors();
   const diariaCtiAtiva = ctiOpcao !== "nao";
   const patientFieldsEditable = patientNotFound;
+  const semProcedimentoPrincipal = somenteOpme;
   const blockTime = useDoctorBlockTime({
     open,
     medical: isMedico,
-    procedureCode: procedimento[0]?.codigo,
+    procedureCode: somenteOpme ? undefined : procedimento[0]?.codigo,
   });
 
   const set = (key: keyof typeof empty) => (value: string) =>
@@ -131,15 +135,19 @@ export function NewRequestDialog({
       return;
     }
     const blocoMinutos = toNumber(blockTime.value);
-    if (blocoMinutos === null || blocoMinutos < 1 || !Number.isInteger(blocoMinutos)) {
+    if (
+      !semProcedimentoPrincipal &&
+      (blocoMinutos === null || blocoMinutos < 1 || !Number.isInteger(blocoMinutos))
+    ) {
       toast.error("Informe o tempo de bloco em minutos (número inteiro maior que zero).");
       return;
     }
 
     if (
-      [!isMedico && form.acomodacao ? form.diariaEnf : "", diariaCtiAtiva ? form.diariaCti : ""].some(
-        (value) => value !== "" && (!Number.isInteger(Number(value)) || Number(value) < 1),
-      )
+      [
+        !isMedico && form.acomodacao ? form.diariaEnf : "",
+        diariaCtiAtiva ? form.diariaCti : "",
+      ].some((value) => value !== "" && (!Number.isInteger(Number(value)) || Number(value) < 1))
     ) {
       toast.error("Informe a quantidade de diárias como número inteiro maior que zero.");
       return;
@@ -147,6 +155,10 @@ export function NewRequestDialog({
 
     if (!somenteOpme && !procedimento.length) {
       toast.error("Selecione o procedimento principal.");
+      return;
+    }
+    if (somenteOpme && opme.length === 0) {
+      toast.error("Selecione ao menos um item de OPME para solicitações somente de OPME.");
       return;
     }
     if (
@@ -230,7 +242,7 @@ export function NewRequestDialog({
             `Equipe multidisciplinar/Fisioterapia: ${multidisciplinar
               .map((item) => (item.quantidade ? `${item.nome} ${item.quantidade}` : item.nome))
               .join("; ")}`,
-          blockTime.value && `Tempo de bloco: ${blockTime.value}`,
+          !somenteOpme && blockTime.value && `Tempo de bloco: ${blockTime.value}`,
         ]
           .filter(Boolean)
           .join("\n");
@@ -251,6 +263,8 @@ export function NewRequestDialog({
         ...(localAuthEnabled
           ? { requestKey, ...(form.email.trim() ? { email: form.email.trim() } : {}) }
           : {}),
+        somenteOpme,
+        opmeItems: opme.map(({ codigo, nome }) => ({ codigo, nome })),
         nome: form.nome.trim(),
         nascimento: form.nascimento,
         cpf: form.cpf.trim(),
@@ -273,13 +287,15 @@ export function NewRequestDialog({
                 ...catalogContext,
                 convenioNome: form.convenio,
                 categoriaNome: form.categoriaConvenio,
-                procedimentos: [...procedimento, ...adicionais].map(
-                  ({ codigo, origem, quantidade = 1 }) => ({
-                    codigo,
-                    origem,
-                    quantidade,
-                  }),
-                ),
+                procedimentos: somenteOpme
+                  ? []
+                  : [...procedimento, ...adicionais].map(
+                      ({ codigo, origem, quantidade = 1 }) => ({
+                        codigo,
+                        origem,
+                        quantidade,
+                      }),
+                    ),
                 materiais: [...materiais, ...opme].map(({ codigo, quantidade = 1 }) => ({
                   codigo,
                   quantidade,
@@ -300,7 +316,7 @@ export function NewRequestDialog({
                   .map((item) => (item.quantidade ? `${item.nome} ${item.quantidade}` : item.nome))
                   .join("; "),
                 fisioterapia: null,
-                tempoBloco: blockTime.value,
+                tempoBloco: somenteOpme ? null : blockTime.value,
                 obsMedico: form.obsMedico,
               },
             }
@@ -547,8 +563,8 @@ export function NewRequestDialog({
                   userId={user.id}
                   value={{ ...catalogContext, procedimento, adicionais, materiais, opme }}
                   onLoad={(model) => {
-                    setProcedimento(model.procedimento);
-                    setAdicionais(model.adicionais);
+                    setProcedimento(somenteOpme ? [] : model.procedimento);
+                    setAdicionais(somenteOpme ? [] : model.adicionais);
                     setOpme(model.opme);
                     blockTime.reset();
                   }}
@@ -564,9 +580,19 @@ export function NewRequestDialog({
                     <Checkbox
                       id="somente-opme"
                       checked={somenteOpme}
-                      onCheckedChange={(checked) => setSomenteOpme(checked === true)}
+                      onCheckedChange={(checked) => {
+                        const onlyOpme = checked === true;
+                        setSomenteOpme(onlyOpme);
+                        if (onlyOpme) {
+                          setProcedimento([]);
+                          setAdicionais([]);
+                          blockTime.reset();
+                        }
+                      }}
                     />
-                    <Label htmlFor="somente-opme" className="font-normal">Somente OPME</Label>
+                    <Label htmlFor="somente-opme" className="font-normal">
+                      Somente OPME
+                    </Label>
                   </div>
                 </div>
                 <TasyProcedureSelect
@@ -574,6 +600,7 @@ export function NewRequestDialog({
                   {...catalogContext}
                   value={procedimento}
                   onChange={setProcedimento}
+                  disabled={somenteOpme}
                 />
               </div>
               <div className="grid gap-2 sm:col-span-2">
@@ -584,6 +611,7 @@ export function NewRequestDialog({
                   value={adicionais}
                   onChange={setAdicionais}
                   multiple
+                  disabled={somenteOpme}
                 />
               </div>
             </div>
@@ -650,15 +678,21 @@ export function NewRequestDialog({
                 >
                   <div className="flex items-center gap-2">
                     <RadioGroupItem id="cti-possui" value="possui" />
-                    <Label htmlFor="cti-possui" className="font-normal">Possui CTI</Label>
+                    <Label htmlFor="cti-possui" className="font-normal">
+                      Possui CTI
+                    </Label>
                   </div>
                   <div className="flex items-center gap-2">
                     <RadioGroupItem id="cti-reserva" value="reserva" />
-                    <Label htmlFor="cti-reserva" className="font-normal">Reserva</Label>
+                    <Label htmlFor="cti-reserva" className="font-normal">
+                      Reserva
+                    </Label>
                   </div>
                   <div className="flex items-center gap-2">
                     <RadioGroupItem id="cti-nao" value="nao" />
-                    <Label htmlFor="cti-nao" className="font-normal">Não</Label>
+                    <Label htmlFor="cti-nao" className="font-normal">
+                      Não
+                    </Label>
                   </div>
                 </RadioGroup>
                 {diariaCtiAtiva && (
@@ -680,7 +714,10 @@ export function NewRequestDialog({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2 sm:col-span-2">
-                <Label>OPME{isMedico ? " (item, quantidade e fornecedor)" : ""}</Label>
+                <Label>
+                  OPME{isMedico ? " (item, quantidade e fornecedor)" : ""}
+                  {somenteOpme && <RequiredMark />}
+                </Label>
                 <TasyOpmeSelect {...catalogContext} value={opme} onChange={setOpme} />
               </div>
 
@@ -719,7 +756,7 @@ export function NewRequestDialog({
               <div className="grid gap-2">
                 <Label htmlFor="bloco">
                   Tempo de bloco (minutos)
-                  <RequiredMark />
+                  {!semProcedimentoPrincipal && <RequiredMark />}
                 </Label>
                 <Input
                   id="bloco"

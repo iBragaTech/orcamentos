@@ -18,12 +18,14 @@ export function TasyProcedureSelect({
   cdConvenio,
   cdCategoria,
   multiple = false,
+  disabled = false,
 }: {
   cdConvenio: string;
   cdCategoria: string;
   multiple?: boolean;
   value: TasyProcedureItem[];
   onChange: (items: TasyProcedureItem[]) => void;
+  disabled?: boolean;
 }) {
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState<string | null>(null);
@@ -47,6 +49,7 @@ export function TasyProcedureSelect({
     if (search === normalized && offset === 0) void query.refetch();
   }
   function toggle(item: TasyProcedureItem) {
+    if (disabled) return;
     const alreadySelected = value.some((v) => v.codigo === item.codigo && v.origem === item.origem);
     onChange(
       alreadySelected
@@ -72,6 +75,7 @@ export function TasyProcedureSelect({
           placeholder="Nome ou código do procedimento"
           maxLength={80}
           value={draft}
+          disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -83,7 +87,7 @@ export function TasyProcedureSelect({
         <Button
           type="button"
           onClick={find}
-          disabled={query.isFetching || !cdConvenio || !cdCategoria}
+          disabled={disabled || query.isFetching || !cdConvenio || !cdCategoria}
         >
           Buscar
         </Button>

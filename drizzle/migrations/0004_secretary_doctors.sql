@@ -157,6 +157,10 @@ BEGIN
   IF length(coalesce(p_dados->>'observacoes', '')) > 20000 THEN
     RAISE EXCEPTION 'Observações muito longas.';
   END IF;
+  IF coalesce((p_dados->>'somenteOpme')::boolean, false)
+     AND jsonb_array_length(coalesce(p_dados->'opmeItems', '[]'::jsonb)) = 0 THEN
+    RAISE EXCEPTION 'Selecione ao menos um item de OPME.' USING ERRCODE = '23514';
+  END IF;
 
   IF v_perfil = 'medico' THEN
     v_doctor := v_uid;

@@ -113,6 +113,8 @@ function mapRequest(row: any): ConsultationRequest {
 
 export interface NewRequestInput {
   requestKey?: string;
+  somenteOpme?: boolean;
+  opmeItems?: { codigo: string; nome: string }[];
   tasy?: {
     somenteOpme?: boolean;
     cdPessoaFisica: string;
@@ -238,6 +240,8 @@ const supabaseRepository = {
     const porMedico = input.origem === "medico" && !!input.medico;
     return portalRpc<string>("portal_criar_orcamento", {
       p_dados: {
+        somenteOpme: input.somenteOpme ?? false,
+        opmeItems: input.opmeItems ?? [],
         nome: input.nome,
         cpf: input.cpf,
         telefone: input.telefone || null,

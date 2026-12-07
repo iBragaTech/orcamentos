@@ -58,6 +58,19 @@ const newRequest = z
     tipoConsulta: text.optional(),
     dataDesejada: date.optional(),
     observacoes: text.optional(),
+    somenteOpme: z.boolean().optional().default(false),
+    opmeItems: z
+      .array(
+        z
+          .object({
+            codigo: z.string().trim().min(1).max(30),
+            nome: z.string().trim().min(1).max(200),
+          })
+          .strict(),
+      )
+      .max(100)
+      .optional()
+      .default([]),
     origem: z.enum(["comercial", "medico"]).default("comercial"),
     medicoUserId: z.string().uuid().optional(),
     medico: fees.optional(),
@@ -68,7 +81,8 @@ const newRequest = z
   .refine(
     (v) => v.origem !== "medico" || v.medico?.honorariosMedicos != null,
     "Informe o honorário solicitado.",
-  );
+  )
+  .refine((v) => !v.somenteOpme || v.opmeItems.length > 0, "Selecione ao menos um item de OPME.");
 const settings = z
   .object({
     nome: text,
