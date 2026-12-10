@@ -354,6 +354,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           )}
         </main>
+        <footer className="mx-auto w-full max-w-7xl border-t border-border px-4 py-4 text-center text-xs text-muted-foreground sm:px-6">
+          Desenvolvido por Amanda Rafaela e Gustavo Braga
+        </footer>
       </div>
     </div>
   );
