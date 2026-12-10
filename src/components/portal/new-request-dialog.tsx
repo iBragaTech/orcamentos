@@ -316,7 +316,7 @@ export function NewRequestDialog({
                   .map((item) => (item.quantidade ? `${item.nome} ${item.quantidade}` : item.nome))
                   .join("; "),
                 fisioterapia: null,
-                tempoBloco: somenteOpme ? null : blockTime.value,
+                tempoBloco: somenteOpme ? "" : blockTime.value,
                 obsMedico: form.obsMedico,
               },
             }
