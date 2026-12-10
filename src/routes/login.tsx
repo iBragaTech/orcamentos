@@ -85,7 +85,7 @@ function LoginPage() {
             em um único ambiente.
           </p>
         </div>
-        <p className="text-xs opacity-70">Ambiente interno · uso restrito</p>
+        <p className="text-xs opacity-70">Desenvolvido por Amanda Rafaela e Gustavo Braga</p>
       </section>
 
       <section className="flex items-center justify-center px-4 py-10 sm:px-8">
